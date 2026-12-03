@@ -468,6 +468,39 @@ await client.cdn.waf.create(zone.uuid, {
 
 // List WAF rules
 const wafRules = await client.cdn.waf.list(zone.uuid);
+
+// Firewall rules take an action: block (default), challenge or allow (not for firewall_ua)
+await client.cdn.waf.create(zone.uuid, {
+  name: 'challenge-hosting',
+  rule_type: 'firewall_asn',
+  priority: 10,
+  action_config: { action: 'challenge', block_asns: [14061] },
+  enabled: true,
+});
+// A bypass rule can skip "bot_protection" and "reputation". Rate limits count `by` ip, ip_path, net, asn,
+// country, ja4, header, cookie or query (CDNRateLimitActionConfig), and match_conditions accept
+// { ja4: ['t13d1516h2_8daaf6152771_02713d6af862'] }.
+```
+
+#### CDN cache limits, bot protection and security
+
+```typescript
+// Cache limits are set by the CubePath team and are read only for you (null means no limit).
+// The zone detail carries them in zone.cache_limits; getCacheLimits adds how much you use.
+const limits = await client.cdn.getCacheLimits(zone.uuid);
+console.log(limits.max_object_bytes, limits.cache_rules.used, limits.purge.used_last_hour);
+
+// Bot protection (off, log, challenge, block) and security level (off, low, medium, high).
+// zone.bot_protection.available and zone.security.available say whether the platform lets you use them.
+await client.cdn.updateZone(zone.uuid, {
+  bot_protection: { mode: 'challenge', ai_crawlers: 'block' },
+  security: { level: 'medium' },
+});
+
+// Security events ranked by reason, rule, ip, asn, country, path, user_agent, pop or ja4
+const top = await client.cdn.securityAnalytics(zone.uuid, 'reason', { minutes: 1440, action: 'monitored' });
+const timeline = await client.cdn.securityTimeline(zone.uuid, { minutes: 60 });
+const ja4 = await client.cdn.topJa4(zone.uuid, { minutes: 60, limit: 10 });
 ```
 
 ### Kubernetes

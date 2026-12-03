@@ -1,0 +1,71 @@
+import { CubePath } from './index';
+
+type Call = { url: string; method: string; body?: any };
+
+function mockFetch(responseBody: unknown = {}): Call[] {
+  const calls: Call[] = [];
+  global.fetch = jest.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({
+      url: String(url),
+      method: init?.method ?? 'GET',
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+    });
+    return new Response(JSON.stringify(responseBody), { status: 200 });
+  }) as unknown as typeof fetch;
+  return calls;
+}
+
+const client = () => new CubePath({ apiKey: 'test-key', baseURL: 'https://api.test', rateLimit: 1000 });
+
+describe('CDN cache limits, bot protection and security', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('reads the new zone fields', async () => {
+    mockFetch({
+      uuid: 'z1',
+      cache_limits: { max_object_bytes: 1048576, cache_rules: { max: 5 }, quota_bytes: null },
+      bot_protection: { mode: 'log', ai_crawlers: 'block', available: true, log_available: false },
+      security: { level: 'medium', level_effective: 'under_attack', available: true, lists: { low: ['cp-firehol1'] } },
+    });
+    const z = await client().cdn.getZone('z1');
+    expect(z.cache_limits?.max_object_bytes).toBe(1048576);
+    expect(z.bot_protection?.mode).toBe('log');
+    expect(z.security?.level_effective).toBe('under_attack');
+    expect(z.security?.lists.low).toEqual(['cp-firehol1']);
+  });
+
+  it('gets the cache limits with their usage', async () => {
+    const calls = mockFetch({ cache_rules: { max: 5, used: 2 }, purge: { per_hour: 10, used_last_hour: 3 } });
+    const l = await client().cdn.getCacheLimits('z1');
+    expect(calls[0]).toMatchObject({ url: 'https://api.test/cdn/zones/z1/cache-limits', method: 'GET' });
+    expect(l.cache_rules.used).toBe(2);
+  });
+
+  it('sends bot_protection and security only when set', async () => {
+    const calls = mockFetch({});
+    await client().cdn.updateZone('z1', { bot_protection: { ai_crawlers: 'block' }, security: { level: 'high' } });
+    await client().cdn.updateZone('z1', { name: 'n' });
+    expect(calls[0].body).toEqual({ bot_protection: { ai_crawlers: 'block' }, security: { level: 'high' } });
+    expect(calls[1].body).toEqual({ name: 'n' });
+  });
+
+  it('ranks security events and returns the timeline', async () => {
+    const calls = mockFetch({
+      zone_uuid: 'z1',
+      data: [{ key: 'k', label: 'l', events: 10, blocked: 4, challenged: 3, monitored: 2, rate_limited: 1 }],
+    });
+    const r = await client().cdn.securityAnalytics('z1', 'rule', { minutes: 60, rule_uuid: 'r1' });
+    expect(calls[0].url).toBe('https://api.test/cdn/zones/z1/security-analytics?by=rule&minutes=60&rule_uuid=r1');
+    expect(r.data[0].monitored).toBe(2);
+    const t = await client().cdn.securityTimeline('z1');
+    expect(calls[1].url).toBe('https://api.test/cdn/zones/z1/security-analytics/timeline?');
+    expect(t).toBeDefined();
+  });
+
+  it('lists the top JA4 fingerprints', async () => {
+    const calls = mockFetch({ data: [{ ja4: 't13d1516h2_8daaf6152771_02713d6af862', requests: 7, user_agent_sample: 'curl' }] });
+    const r = await client().cdn.topJa4('z1', { minutes: 30 });
+    expect(calls[0].url).toBe('https://api.test/cdn/zones/z1/metrics/top-ja4?minutes=30');
+    expect(r.data[0].requests).toBe(7);
+  });
+});

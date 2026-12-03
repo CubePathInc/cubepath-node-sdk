@@ -923,8 +923,148 @@ export interface CDNZone {
   token_auth_ip_binding?: boolean;
   cors_enabled?: boolean;
   cors_allow_origins?: string | null;
+  /** Only in the zone detail. Read only: the CubePath team sets the limits. */
+  cache_limits?: CDNCacheLimits;
+  bot_protection?: CDNBotProtection;
+  security?: CDNSecurity;
   created_at: string;
   updated_at: string;
+}
+
+/** What the cache of a zone is limited to. null is no limit. The used* fields come only from getCacheLimits. */
+export interface CDNCacheLimits {
+  /** Largest object stored in the cache; a larger one is served without storing it. */
+  max_object_bytes: number | null;
+  min_rule_ttl_seconds: number | null;
+  cache_rules: { max: number | null; used?: number | null };
+  cache_key: {
+    /** basic, lists or headers: how much a cache key rule may use. */
+    level: 'basic' | 'lists' | 'headers';
+    max_query_params: number;
+    max_vary_headers: number;
+  };
+  stale: { max_grace_seconds: number | null; max_stale_if_error_seconds: number | null };
+  purge: {
+    per_hour: number | null;
+    /** Whole-zone and prefix purges per hour. */
+    heavy_per_hour: number | null;
+    used_last_hour?: number | null;
+    heavy_used_last_hour?: number | null;
+  };
+  quota_bytes: number | null;
+  quota_bytes_used?: number | null;
+  analytics_days: number | null;
+}
+
+export type CDNBotProtectionMode = 'off' | 'log' | 'challenge' | 'block';
+
+export interface CDNBotProtection {
+  mode: CDNBotProtectionMode;
+  ai_crawlers: 'allow' | 'block';
+  /** False while the platform has not enabled the feature: modes other than off are refused. */
+  available: boolean;
+  log_available: boolean;
+}
+
+export type CDNSecurityLevel = 'off' | 'low' | 'medium' | 'high';
+
+export interface CDNSecurity {
+  level: CDNSecurityLevel;
+  /** "under_attack" while the Under Attack mode is on, otherwise the same as level. Read only. */
+  level_effective: CDNSecurityLevel | 'under_attack';
+  available: boolean;
+  /** The reputation lists each level applies, by level. */
+  lists: Record<string, string[]>;
+}
+
+/** Firewall rule actions (action_config.action of firewall_ip, firewall_country, firewall_asn; firewall_ua takes block and challenge). */
+export type CDNFirewallAction = 'block' | 'challenge' | 'allow';
+
+/** Protections a bypass rule can skip, added to action_config.skip. */
+export type CDNBypassSkipExtra = 'bot_protection' | 'reputation';
+
+/** Dimensions of the security analytics. ip, user_agent and ja4 need the cdn_visitors:view permission. */
+export type CDNSecurityBy = 'reason' | 'rule' | 'ip' | 'asn' | 'country' | 'path' | 'user_agent' | 'pop' | 'ja4';
+
+export type CDNSecurityAction = 'blocked' | 'challenged' | 'rate_limited' | 'monitored';
+
+/** Rate limit rule fields (action_config of a rate_limit rule). header, cookie and query need by_name. */
+export interface CDNRateLimitActionConfig {
+  requests: number;
+  period?: 1 | 10 | 60 | 300 | 600 | 3600;
+  by?: 'ip' | 'ip_path' | 'net' | 'asn' | 'country' | 'ja4' | 'header' | 'cookie' | 'query';
+  by_name?: string;
+  /** 1 to 10 status codes; empty or unset counts every response. */
+  count_status?: number[];
+  action?: 'block' | 'challenge';
+  /** 0 or 60 to 86400 seconds; 0 with action challenge. */
+  mitigation_timeout?: number;
+}
+
+/** Universal match conditions that are new: JA4 TLS fingerprints (1 to 100, exact match). */
+export interface CDNJa4MatchCondition {
+  ja4?: string[];
+}
+
+export interface CDNSecurityAnalyticsParams {
+  /** 1 to 43200, default 60. */
+  minutes?: number;
+  action?: CDNSecurityAction;
+  reason?: string;
+  rule_uuid?: string;
+  /** 1 to 100, default 20. */
+  limit?: number;
+}
+
+export interface CDNSecurityTimelineParams {
+  minutes?: number;
+  /** Width of each point in seconds, 60 to 86400, default 300. */
+  bucket?: number;
+  action?: CDNSecurityAction;
+  reason?: string;
+  rule_uuid?: string;
+}
+
+export interface CDNSecurityTopRow {
+  key: string;
+  label: string;
+  events: number;
+  blocked: number;
+  challenged: number;
+  /** What a bot protection in log mode would have refused. */
+  monitored: number;
+  rate_limited: number;
+}
+
+export interface CDNSecurityTopResponse {
+  zone_uuid: string;
+  domain: string;
+  period_minutes: number;
+  by: CDNSecurityBy;
+  retention_days: number;
+  visitor_data_visible: boolean;
+  data: CDNSecurityTopRow[];
+}
+
+export interface CDNSecurityTimelinePoint {
+  ts: string;
+  blocked: number;
+  challenged: number;
+  monitored: number;
+  rate_limited: number;
+}
+
+export interface CDNJa4Row {
+  ja4: string;
+  requests: number;
+  user_agent_sample: string;
+}
+
+export interface CDNTopJa4Response {
+  zone_uuid: string;
+  domain: string;
+  period_minutes: number;
+  data: CDNJa4Row[];
 }
 
 export interface CDNOrigin {
@@ -1025,6 +1165,10 @@ export interface UpdateCDNZoneRequest {
   token_auth_ip_binding?: boolean;
   cors_enabled?: boolean;
   cors_allow_origins?: string;
+  /** Only the keys that are set change. */
+  bot_protection?: { mode?: CDNBotProtectionMode; ai_crawlers?: 'allow' | 'block' };
+  /** under_attack is not a level: use the Under Attack settings. */
+  security?: { level?: CDNSecurityLevel };
 }
 
 /** The API answers a message, plus the new secret when token auth gets enabled. */
@@ -1177,7 +1321,8 @@ export type CDNMetricType =
   | 'top-user-agents'
   | 'blocked'
   | 'pops'
-  | 'file-extensions';
+  | 'file-extensions'
+  | 'top-ja4';
 
 // ── Kubernetes ──────────────────────────────────────────────────────────────
 

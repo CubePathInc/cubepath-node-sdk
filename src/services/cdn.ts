@@ -19,7 +19,26 @@ import {
   CDNTokenSecretResponse,
   CDNSignURLRequest,
   CDNSignedURL,
+  CDNCacheLimits,
+  CDNSecurityBy,
+  CDNSecurityAnalyticsParams,
+  CDNSecurityTimelineParams,
+  CDNSecurityTopResponse,
+  CDNSecurityTimelinePoint,
+  CDNTopJa4Response,
 } from '../types';
+
+function metricsQuery(params?: CDNMetricsParams): Record<string, string> {
+  const query: Record<string, string> = {};
+  if (params?.minutes) query.minutes = String(params.minutes);
+  if (params?.interval_seconds) query.interval_seconds = String(params.interval_seconds);
+  if (params?.group_by) query.group_by = params.group_by;
+  if (params?.limit) query.limit = String(params.limit);
+  for (const key of ['country', 'asn', 'status', 'status_range', 'cache_status', 'device_type', 'path_prefix'] as const) {
+    if (params?.[key]) query[key] = params[key] as string;
+  }
+  return query;
+}
 
 export class CDNWAFService {
   constructor(private readonly http: HttpClient) {}
@@ -129,15 +148,51 @@ export class CDNService {
     metricType: CDNMetricType,
     params?: CDNMetricsParams,
   ): Promise<Record<string, unknown>> {
-    const query: Record<string, string> = {};
+    const query = metricsQuery(params);
+    return this.http.get<Record<string, unknown>>(`/cdn/zones/${zoneUUID}/metrics/${metricType}`, query);
+  }
+
+  /** Most frequent JA4 TLS fingerprints of the zone (needs the cdn_visitors:view permission). */
+  async topJa4(zoneUUID: string, params?: CDNMetricsParams): Promise<CDNTopJa4Response> {
+    return this.http.get<CDNTopJa4Response>(`/cdn/zones/${zoneUUID}/metrics/top-ja4`, metricsQuery(params));
+  }
+
+  // Cache limits
+
+  /**
+   * Limits of the cache of the zone and how much of them is used. Set by the CubePath team;
+   * null is no limit.
+   */
+  async getCacheLimits(zoneUUID: string): Promise<CDNCacheLimits> {
+    return this.http.get<CDNCacheLimits>(`/cdn/zones/${zoneUUID}/cache-limits`);
+  }
+
+  // Security analytics
+
+  /** Security events of the zone ranked by one dimension. */
+  async securityAnalytics(
+    zoneUUID: string,
+    by: CDNSecurityBy,
+    params?: CDNSecurityAnalyticsParams,
+  ): Promise<CDNSecurityTopResponse> {
+    const query: Record<string, string> = { by };
     if (params?.minutes) query.minutes = String(params.minutes);
-    if (params?.interval_seconds) query.interval_seconds = String(params.interval_seconds);
-    if (params?.group_by) query.group_by = params.group_by;
     if (params?.limit) query.limit = String(params.limit);
-    for (const key of ['country', 'asn', 'status', 'status_range', 'cache_status', 'device_type', 'path_prefix'] as const) {
+    for (const key of ['action', 'reason', 'rule_uuid'] as const) {
       if (params?.[key]) query[key] = params[key] as string;
     }
-    return this.http.get<Record<string, unknown>>(`/cdn/zones/${zoneUUID}/metrics/${metricType}`, query);
+    return this.http.get<CDNSecurityTopResponse>(`/cdn/zones/${zoneUUID}/security-analytics`, query);
+  }
+
+  /** Security events of the zone over time. */
+  async securityTimeline(zoneUUID: string, params?: CDNSecurityTimelineParams): Promise<CDNSecurityTimelinePoint[]> {
+    const query: Record<string, string> = {};
+    if (params?.minutes) query.minutes = String(params.minutes);
+    if (params?.bucket) query.bucket = String(params.bucket);
+    for (const key of ['action', 'reason', 'rule_uuid'] as const) {
+      if (params?.[key]) query[key] = params[key] as string;
+    }
+    return this.http.get<CDNSecurityTimelinePoint[]>(`/cdn/zones/${zoneUUID}/security-analytics/timeline`, query);
   }
 
   // Actions

@@ -405,6 +405,24 @@ describe('gaps in existing products', () => {
     expect(calls[0].body).toEqual({ paths: ['/img/*'] });
   });
 
+  it('covers CDN cache limits, security analytics and top JA4', async () => {
+    const calls = mockFetch({});
+    const cdn = client().cdn;
+    await cdn.getCacheLimits('z1');
+    await cdn.securityAnalytics('z1', 'ja4', { minutes: 60, action: 'monitored', limit: 10 });
+    await cdn.securityTimeline('z1', { minutes: 60, bucket: 300 });
+    await cdn.topJa4('z1', { minutes: 30, limit: 5 });
+    await cdn.updateZone('z1', { bot_protection: { mode: 'challenge' }, security: { level: 'medium' } });
+    expect(routes(calls)).toEqual([
+      'GET /cdn/zones/z1/cache-limits',
+      'GET /cdn/zones/z1/security-analytics?by=ja4&minutes=60&limit=10&action=monitored',
+      'GET /cdn/zones/z1/security-analytics/timeline?minutes=60&bucket=300',
+      'GET /cdn/zones/z1/metrics/top-ja4?minutes=30&limit=5',
+      'PATCH /cdn/zones/z1',
+    ]);
+    expect(calls[4].body).toEqual({ bot_protection: { mode: 'challenge' }, security: { level: 'medium' } });
+  });
+
   it('covers DNS health checks, regions, move, scan and zone files', async () => {
     const calls = mockFetch({});
     const dns = client().dns;
