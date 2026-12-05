@@ -207,11 +207,11 @@ export interface VPSPlansResponse {
 }
 
 export interface VNCSession {
-  /** Open it with a noVNC client within 5 minutes. */
+  /** Console session (valid 5 minutes). Use the console from the CubePath panel (my.cubepath.com). */
   websocket_url: string;
   session_id: string;
-  /** Pass `ticket` as the VNC (RFB) password. */
-  vnc_info: { ticket: string };
+  /** @deprecated Always empty or absent; the console needs no password. */
+  vnc_info?: { ticket?: string };
 }
 
 // ── VPS Availability Groups ─────────────────────────────────────────────────

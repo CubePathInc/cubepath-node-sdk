@@ -122,7 +122,7 @@ await client.vps.removeSSHKey('vps-id', 47);
 await client.vps.attachNetwork('vps-id', 73);
 await client.vps.detachNetwork('vps-id');
 
-// noVNC console session (valid 5 minutes; the ticket is the VNC password)
+// Console session (valid 5 minutes); use the console from the CubePath panel (my.cubepath.com)
 const vnc = await client.vps.vncSession('vps-id');
 
 // Destroy

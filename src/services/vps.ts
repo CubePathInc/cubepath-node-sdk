@@ -184,7 +184,7 @@ export class VPSService {
     return this.http.post<DetailResponse>(`/vps/${vpsId}/move-project`, { project_id: projectId });
   }
 
-  /** A console session for noVNC, valid for 5 minutes. The VPS must be running. */
+  /** A console session, valid for 5 minutes. Use the console from the CubePath panel (my.cubepath.com). The VPS must be running. */
   async vncSession(vpsId: string): Promise<VNCSession> {
     return this.http.post<VNCSession>(`/vps/${vpsId}/vnc-url`);
   }
