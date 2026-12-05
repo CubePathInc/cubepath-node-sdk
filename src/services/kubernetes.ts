@@ -121,7 +121,9 @@ export class KubernetesService {
    * it succeeded if `generation` > `base_generation`, failed if equal.
    */
   async regenerateKubeconfig(clusterUUID: string): Promise<KubeconfigRegenerateResponse> {
-    return this.http.post<KubeconfigRegenerateResponse>(`/kubernetes/${clusterUUID}/kubeconfig/regenerate`);
+    return this.http.post<KubeconfigRegenerateResponse>(`/kubernetes/${clusterUUID}/kubeconfig/regenerate`, undefined, undefined, {
+      noRetry: true, // sent exactly once: a 429 is a 10-minute cooldown and the call is security-sensitive
+    });
   }
 
   async move(clusterUUID: string, projectId: string): Promise<void> {

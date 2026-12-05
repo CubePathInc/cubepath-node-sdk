@@ -51,8 +51,15 @@ export class HttpClient {
     return base + jitter;
   }
 
-  async request<T>(method: string, path: string, body?: unknown, query?: Record<string, string>): Promise<T> {
+  async request<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    query?: Record<string, string>,
+    opts?: { noRetry?: boolean },
+  ): Promise<T> {
     await this.throttle();
+    const maxRetries = opts?.noRetry ? 0 : this.maxRetries;
 
     let url = `${this.baseURL}${path}`;
     if (query) {
@@ -71,7 +78,7 @@ export class HttpClient {
       headers['Content-Type'] = 'application/json';
     }
 
-    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), this.timeout);
 
@@ -91,7 +98,7 @@ export class HttpClient {
           return JSON.parse(text) as T;
         }
 
-        const shouldRetry = (response.status === 429 || response.status >= 500) && attempt < this.maxRetries;
+        const shouldRetry = (response.status === 429 || response.status >= 500) && attempt < maxRetries;
         if (shouldRetry) {
           await new Promise((resolve) => setTimeout(resolve, this.calculateBackoff(attempt)));
           continue;
@@ -111,7 +118,7 @@ export class HttpClient {
         clearTimeout(timeoutId);
         if (err instanceof CubePathError) throw err;
 
-        if (attempt < this.maxRetries) {
+        if (attempt < maxRetries) {
           await new Promise((resolve) => setTimeout(resolve, this.calculateBackoff(attempt)));
           continue;
         }
@@ -126,8 +133,8 @@ export class HttpClient {
     return this.request<T>('GET', path, undefined, query);
   }
 
-  post<T>(path: string, body?: unknown, query?: Record<string, string>): Promise<T> {
-    return this.request<T>('POST', path, body, query);
+  post<T>(path: string, body?: unknown, query?: Record<string, string>, opts?: { noRetry?: boolean }): Promise<T> {
+    return this.request<T>('POST', path, body, query, opts);
   }
 
   put<T>(path: string, body?: unknown, query?: Record<string, string>): Promise<T> {

@@ -45,4 +45,13 @@ describe('Kubernetes kubeconfig regeneration', () => {
     mockFetch(429, { detail: 'Cooldown' });
     await expect(client().kubernetes.regenerateKubeconfig('k1')).rejects.toMatchObject({ statusCode: 429 });
   });
+
+  it('is never retried, even with the default maxRetries', async () => {
+    for (const status of [429, 503]) {
+      const calls = mockFetch(status, { detail: 'x' });
+      const c = new CubePath({ apiKey: 'test-key', baseURL: 'https://api.test', rateLimit: 1000 });
+      await expect(c.kubernetes.regenerateKubeconfig('k1')).rejects.toMatchObject({ statusCode: status });
+      expect(calls).toHaveLength(1);
+    }
+  });
 });

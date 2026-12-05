@@ -535,6 +535,7 @@ while (c.credential?.regenerating) {
 const ok = (c.credential?.generation ?? 0) > started.base_generation;
 // Errors: 400 cluster not active/degraded, 409 another task running or a failed
 // regeneration still retrying, 429 10-minute cooldown (CubePathError.isRateLimited).
+// This call is never retried automatically (whatever maxRetries is): it is sent exactly once.
 
 // List versions and plans
 const versions = await client.kubernetes.listVersions();
