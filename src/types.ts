@@ -1364,6 +1364,22 @@ export interface KubernetesCluster {
   worker_count: number;
   node_pool_count: number;
   created_at: string;
+  credential?: KubernetesCredential;
+}
+
+export interface KubernetesCredential {
+  generation: number;
+  issued_at?: string | null;
+  expires_at?: string | null;
+  regenerating: boolean;
+  revoke_pending: boolean;
+  legacy_valid_until?: string | null;
+}
+
+export interface KubeconfigRegenerateResponse {
+  detail: string;
+  mode: 'init' | 'regenerate';
+  base_generation: number;
 }
 
 export interface KubernetesLocation {

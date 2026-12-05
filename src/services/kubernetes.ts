@@ -17,6 +17,7 @@ import {
   DetailResponse,
   KubernetesMetrics,
   KubernetesMetricsTimeRange,
+  KubeconfigRegenerateResponse,
 } from '../types';
 
 export class KubernetesNodePoolsService {
@@ -111,6 +112,16 @@ export class KubernetesService {
 
   async getKubeconfig(clusterUUID: string): Promise<string> {
     return this.http.get<string>(`/kubernetes/${clusterUUID}/kubeconfig`);
+  }
+
+  /**
+   * Issues a new client certificate (generation N+1) and revokes the previous one.
+   * Every tool using the old kubeconfig stops working within seconds. The call only
+   * starts the task (202): poll `get(uuid).credential` until `regenerating` is false;
+   * it succeeded if `generation` > `base_generation`, failed if equal.
+   */
+  async regenerateKubeconfig(clusterUUID: string): Promise<KubeconfigRegenerateResponse> {
+    return this.http.post<KubeconfigRegenerateResponse>(`/kubernetes/${clusterUUID}/kubeconfig/regenerate`);
   }
 
   async move(clusterUUID: string, projectId: string): Promise<void> {

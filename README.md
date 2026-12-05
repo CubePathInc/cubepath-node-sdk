@@ -520,6 +520,22 @@ const cluster = await client.kubernetes.create({
 // Get kubeconfig
 const kubeconfig = await client.kubernetes.getKubeconfig(cluster.uuid!);
 
+// Regenerate the kubeconfig (scope kubernetes:write).
+// WARNING: this issues a new client certificate and revokes the previous one within
+// seconds. Every tool still using the old kubeconfig stops working, and a security
+// email is sent. Download the new one with getKubeconfig() afterwards.
+const started = await client.kubernetes.regenerateKubeconfig(cluster.uuid!);
+// It returns once the task is queued. Poll the cluster until credential.regenerating is false:
+// generation > started.base_generation means done; equal means it failed.
+let c = await client.kubernetes.get(cluster.uuid!);
+while (c.credential?.regenerating) {
+  await new Promise((r) => setTimeout(r, 3000));
+  c = await client.kubernetes.get(cluster.uuid!);
+}
+const ok = (c.credential?.generation ?? 0) > started.base_generation;
+// Errors: 400 cluster not active/degraded, 409 another task running or a failed
+// regeneration still retrying, 429 10-minute cooldown (CubePathError.isRateLimited).
+
 // List versions and plans
 const versions = await client.kubernetes.listVersions();
 const plans = await client.kubernetes.listPlans();
