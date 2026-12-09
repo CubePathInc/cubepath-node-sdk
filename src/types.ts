@@ -433,13 +433,6 @@ export interface ReinstallStatus {
 
 export type BaremetalPowerAction = 'start_metal' | 'stop_metal' | 'restart_metal';
 
-export interface BaremetalKVM {
-  url: string;
-  username: string;
-  password?: string | null;
-  updated_at?: string | null;
-}
-
 export interface BaremetalDiskLayout {
   id: number;
   name: string;

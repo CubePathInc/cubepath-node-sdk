@@ -36,14 +36,12 @@ describe('baremetal reference validation', () => {
   afterEach(() => jest.restoreAllMocks());
 
   it('sends the uuid in lower case', async () => {
-    await client().baremetal.kvm(UUID.toUpperCase());
     await client().baremetal.power(UUID, 'restart_metal');
     await client().baremetal.listOS(UUID);
-    await client().baremetal.ipmiSession(UUID);
+    await client().baremetal.ipmiSession(UUID.toUpperCase());
     await client().floatingIPs.assign('baremetal', UUID.toUpperCase(), '1.2.3.4');
     await client().floatingIPs.assign('vps', '12', '1.2.3.4');
     expect(calls.map((c) => c.url)).toEqual([
-      `https://api.test/baremetal/${UUID}/kvm`,
       `https://api.test/baremetal/${UUID}/power/restart_metal`,
       `https://api.test/baremetal/os/${UUID}`,
       `https://api.test/ipmi-proxy/create-session/${UUID}`,
@@ -56,7 +54,7 @@ describe('baremetal reference validation', () => {
     'rejects %j before any request',
     async (bad) => {
       const bm = client().baremetal;
-      await expect(bm.kvm(bad)).rejects.toThrow('baremetal reference must be a uuid');
+      await expect(bm.ipmiSession(bad)).rejects.toThrow('baremetal reference must be a uuid');
       await expect(bm.get(bad)).rejects.toThrow('baremetal reference must be a uuid');
       await expect(bm.bmcSensors(bad)).rejects.toThrow('baremetal reference must be a uuid');
       await expect(bm.reinstallStatus(bad)).rejects.toThrow('baremetal reference must be a uuid');
@@ -66,7 +64,7 @@ describe('baremetal reference validation', () => {
   );
 
   it('rejects a number passed from untyped code', async () => {
-    await expect(client().baremetal.kvm(9 as unknown as string)).rejects.toThrow('baremetal reference must be a uuid');
+    await expect(client().baremetal.ipmiSession(9 as unknown as string)).rejects.toThrow('baremetal reference must be a uuid');
     expect(calls).toEqual([]);
   });
 

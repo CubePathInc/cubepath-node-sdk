@@ -209,11 +209,10 @@ const sensors = await client.baremetal.bmcSensors('baremetal-id');
 const status = await client.baremetal.reinstallStatus('baremetal-id');
 await client.baremetal.cancelReinstall('baremetal-id');
 
-// IPMI session
+// Open the remote console (IPMI or KVM) with a temporary username and password
 const session = await client.baremetal.ipmiSession('baremetal-id');
 
-// KVM console credentials, models by location, operating systems for a reinstall
-const kvm = await client.baremetal.kvm('baremetal-id');
+// Models by location, operating systems for a reinstall
 const models = await client.baremetal.listModels();
 const osOptions = await client.baremetal.listOS('baremetal-id');
 

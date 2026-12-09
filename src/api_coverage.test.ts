@@ -341,7 +341,6 @@ describe('gaps in existing products', () => {
     const bm = client().baremetal;
     await bm.listModels();
     await bm.listOS(BM_UUID);
-    await bm.kvm(BM_UUID);
     await bm.setProtection(BM_UUID, false);
     await bm.moveToProject(BM_UUID, 12);
     await bm.addSSHKeys(BM_UUID, [3]);
@@ -351,7 +350,6 @@ describe('gaps in existing products', () => {
     expect(routes(calls)).toEqual([
       'GET /baremetal/models',
       `GET /baremetal/os/${BM_UUID}`,
-      `GET /baremetal/${BM_UUID}/kvm`,
       `POST /baremetal/${BM_UUID}/protection`,
       `POST /baremetal/${BM_UUID}/move-project`,
       `POST /baremetal/${BM_UUID}/ssh-keys`,
@@ -359,7 +357,7 @@ describe('gaps in existing products', () => {
       `POST /baremetal/${BM_UUID}/network`,
       `DELETE /baremetal/${BM_UUID}/network`,
     ]);
-    expect(calls[5].body).toEqual([3]);
+    expect(calls[4].body).toEqual([3]);
   });
 
   it('covers networks, SSH keys and projects', async () => {

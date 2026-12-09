@@ -13,7 +13,6 @@ import {
   BaremetalPowerAction,
   ProjectResponse,
   DetailResponse,
-  BaremetalKVM,
   BaremetalOSOption,
   BaremetalModelsResponse,
 } from '../types';
@@ -85,6 +84,7 @@ export class BaremetalService {
     };
   }
 
+  /** Opens the remote console (IPMI or KVM): a proxy URL with a temporary username and password. */
   async ipmiSession(baremetalId: BaremetalRef): Promise<IPMISession> {
     return this.http.post<IPMISession>(`/ipmi-proxy/create-session/${baremetalRef(baremetalId)}`);
   }
@@ -123,11 +123,6 @@ export class BaremetalService {
   /** Operating systems and disk layouts the server can be reinstalled with. */
   async listOS(baremetalId: BaremetalRef): Promise<BaremetalOSOption[]> {
     return this.http.get<BaremetalOSOption[]>(`/baremetal/os/${baremetalRef(baremetalId)}`);
-  }
-
-  /** Credentials of the server's KVM console, when it has one. */
-  async kvm(baremetalId: BaremetalRef): Promise<BaremetalKVM> {
-    return this.http.get<BaremetalKVM>(`/baremetal/${baremetalRef(baremetalId)}/kvm`);
   }
 
   async setProtection(baremetalId: BaremetalRef, enabled: boolean): Promise<DetailResponse> {
