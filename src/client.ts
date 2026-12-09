@@ -9,7 +9,7 @@ const DEFAULT_RETRY_WAIT_MAX = 30000;
 const MAX_RATE_LIMIT_WAIT = 30000;
 const DEFAULT_RATE_LIMIT = 10;
 const DEFAULT_TIMEOUT = 30000;
-const SDK_VERSION = '0.13.0';
+const SDK_VERSION = '0.14.0';
 
 export class HttpClient {
   private readonly apiKey: string;
