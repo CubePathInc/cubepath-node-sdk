@@ -696,6 +696,9 @@ export interface ZoneScanResponse {
   skipped: number;
   errors: string[];
   records: DNSRecord[];
+  /** Set when the call created the zone and its domain has to prove its owner with a TXT record. */
+  verification_txt_name?: string | null;
+  verification_txt_value?: string | null;
 }
 
 export interface CreateDNSZoneRequest {
@@ -780,6 +783,9 @@ export interface DNSImportResult {
   skipped: number;
   errors: string[];
   records: DNSRecord[];
+  /** Set when the call created the zone and its domain has to prove its owner with a TXT record. */
+  verification_txt_name?: string | null;
+  verification_txt_value?: string | null;
 }
 
 // ── Load Balancer ───────────────────────────────────────────────────────────
