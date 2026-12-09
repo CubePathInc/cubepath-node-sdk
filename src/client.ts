@@ -5,6 +5,8 @@ const DEFAULT_BASE_URL = 'https://api.cubepath.com';
 const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_RETRY_WAIT_MIN = 1000;
 const DEFAULT_RETRY_WAIT_MAX = 30000;
+// Longest Retry-After (ms) a 429 is retried for; a longer wait is thrown to the caller.
+const MAX_RATE_LIMIT_WAIT = 30000;
 const DEFAULT_RATE_LIMIT = 10;
 const DEFAULT_TIMEOUT = 30000;
 const SDK_VERSION = '0.12.0';
@@ -98,9 +100,14 @@ export class HttpClient {
           return JSON.parse(text) as T;
         }
 
-        const shouldRetry = (response.status === 429 || response.status >= 500) && attempt < maxRetries;
+        const retryAfterHeader = Number.parseInt(response.headers.get('Retry-After') ?? '', 10);
+        const retryAfter = response.status === 429 && retryAfterHeader > 0 ? retryAfterHeader : undefined;
+        // A long Retry-After (a daily limit, say) is reported to the caller, not slept through.
+        const tooLong = retryAfter !== undefined && retryAfter * 1000 > MAX_RATE_LIMIT_WAIT;
+        const shouldRetry = (response.status === 429 || response.status >= 500) && attempt < maxRetries && !tooLong;
         if (shouldRetry) {
-          await new Promise((resolve) => setTimeout(resolve, this.calculateBackoff(attempt)));
+          const wait = retryAfter !== undefined ? retryAfter * 1000 : this.calculateBackoff(attempt);
+          await new Promise((resolve) => setTimeout(resolve, wait));
           continue;
         }
 
@@ -113,7 +120,7 @@ export class HttpClient {
         } catch {
           // use statusText
         }
-        throw new CubePathError(response.status, errMessage, errDetail);
+        throw new CubePathError(response.status, errMessage, errDetail, response.status === 429 ? retryAfter : undefined);
       } catch (err) {
         clearTimeout(timeoutId);
         if (err instanceof CubePathError) throw err;

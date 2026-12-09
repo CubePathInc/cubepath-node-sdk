@@ -653,6 +653,9 @@ export interface DNSZone {
   nameservers: string[];
   project_id?: string;
   created_at: string;
+  /** Ownership proof: TXT record to publish in the DNS that serves the domain now, before verifying. Null when no proof is needed. */
+  verification_txt_name?: string | null;
+  verification_txt_value?: string | null;
 }
 
 export interface DNSRecord {
@@ -681,7 +684,10 @@ export interface SOARecord {
 
 export interface ZoneVerifyResponse {
   verified: boolean;
-  message: string;
+  /** Explanation of the result, as the API sends it. */
+  detail?: string;
+  /** @deprecated The API sends `detail`; this is never set. */
+  message?: string;
   next_check_at?: string;
 }
 
