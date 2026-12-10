@@ -2699,13 +2699,23 @@ export interface ListDDoSIPsParams {
 }
 
 /**
- * Protection levels are 0-10 (0 = off). tcp_validation_level and tcp_validation_sym_level
+ * Protection levels are 0-10 (0 = off), except udp_validation_level (0, 1 or 2, see below).
+ * tcp_validation_level and tcp_validation_sym_level
  * are mutually exclusive. default_action: 0 FILTER, 1 ACCEPT, 2 DROP. The *_mode fields:
  * 0 off, 1 blacklist, 2 whitelist. Rate limits must be at least 1.
+ *
+ * A field left out of an update keeps its stored value, so only send what you want to change.
  */
 export interface DDoSProtectionProfileSettings {
   tcp_validation_level?: number;
   tcp_validation_sym_level?: number;
+  /**
+   * 0 off. 1 applies a per-source-IP UDP limit, and only while the protected IP is under a UDP
+   * attack (above udp_threshold_pps). 2 is strict: it also learns the sources seen in normal
+   * time and, under attack, drops the first packets of sources it has not seen before. Level 2
+   * is only accepted with Premium Always-On or Always-On mitigation (see
+   * udp_validation_level_2_allowed on the profile). Both levels need udp_threshold_pps > 0.
+   */
   udp_validation_level?: number;
   invalid_filter_level?: number;
   fragmented_filter_level?: number;
@@ -2734,10 +2744,18 @@ export interface DDoSProtectionProfileSettings {
   always_on_mitigation?: number;
   /** 0 or 1 */
   symmetric_routing?: number;
+  /**
+   * Per-source UDP limit used by udp_validation_level 1 and 2: 100 to 65534 and not above
+   * udp_threshold_pps. Empty or 0 means the default, udp_threshold_pps / 4 with a minimum of 100.
+   * Left unchanged when omitted from an update.
+   */
+  udp_src_pps?: number;
 }
 
 export interface DDoSProtectionProfile extends Required<DDoSProtectionProfileSettings> {
   network: string;
+  /** Read only: true when udp_validation_level 2 can be set (the IP has Always-On mitigation). */
+  udp_validation_level_2_allowed?: boolean;
 }
 
 export interface DDoSCountry {
