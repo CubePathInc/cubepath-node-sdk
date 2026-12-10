@@ -100,4 +100,30 @@ describe('Spot', () => {
     if (ev.type === 'vps.spot.interruption_notice') expect(ev.data.interruption.action_at).toBe(notice.action_at);
     else throw new Error('wrong type');
   });
+
+  it('propagates the 404 of a VPS that is not spot', async () => {
+    global.fetch = jest.fn(async () =>
+      new Response(JSON.stringify({ code: 'vps.spot.not_spot', message: 'VPS is not a spot instance' }), { status: 404 }),
+    ) as unknown as typeof fetch;
+    await expect(client().vps.spot(1)).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it('does not send project_id, vps_id or since from vps.spotInterruptions', async () => {
+    const calls = mockFetch({ interruptions: [], next_before: null });
+    const opts = { state: 'notified', project_id: 9, vps_id: 3, since: '2026-12-01T00:00:00Z' } as any;
+    await client().vps.spotInterruptions(1, opts);
+    expect(routes(calls)).toEqual(['GET /vps/1/spot/interruptions?state=notified']);
+  });
+
+  it('returns next_before so the caller can paginate', async () => {
+    const calls = mockFetch(
+      { interruptions: [], next_before: '2026-12-09T00:00:00Z' },
+      { interruptions: [], next_before: null },
+    );
+    const c = client();
+    const page = await c.vps.spotInterruptions(1);
+    expect(page.next_before).toBe('2026-12-09T00:00:00Z');
+    await c.vps.spotInterruptions(1, { before: page.next_before! });
+    expect(routes(calls)[1]).toBe('GET /vps/1/spot/interruptions?before=2026-12-09T00%3A00%3A00Z');
+  });
 });
