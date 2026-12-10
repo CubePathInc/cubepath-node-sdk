@@ -950,6 +950,10 @@ const engines = await client.managedDatabases.listEngines();
 await client.managedDatabases.users.create(db.uuid, { username: 'ro', access_level: 'read', database_scope: ['app'] });
 await client.managedDatabases.users.update(db.uuid, user.uuid, { access_level: 'write', database_scope: null });
 
+// Apache Kafka: the credentials also carry schema_registry_url, the https address of its Schema Registry (same user and password, HTTP Basic)
+const kafkaCreds = await client.managedDatabases.getCredentials(db.uuid);
+console.log(kafkaCreds.schema_registry_url);
+
 // Apache Kafka: topics and ACL rules (a new user has access to nothing until it gets a rule)
 const topic = await client.managedDatabases.topics.create(db.uuid, { name: 'orders', partitions: 3 });
 await client.managedDatabases.acls.create(db.uuid, {
