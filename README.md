@@ -905,8 +905,6 @@ const url = await getSignedUrl(
 
 ### Spot instances
 
-Each webhook body also carries `delivery: { id, attempt }` (`event.delivery?.attempt`), and `project_id` can be `null`. The `spot` block of a Kubernetes worker has `kubernetes_worker: true` and never a countdown.
-
 Spot plans (`plan.spot === true`, `gp.*.spot`) are cheaper and can be interrupted: the server gets
 a notice, then is deleted. The notice and the risk level are on the server itself.
 
@@ -919,7 +917,7 @@ const history = await client.vps.spotInterruptions(vpsId, { state: 'completed', 
 const page = await client.spot.listInterruptions({ project_id: 7, since: '2026-12-01T00:00:00Z' });
 // next page: client.spot.listInterruptions({ before: page.next_before ?? undefined })
 
-const capacity = await client.spot.capacity({ location: 'Miami' });
+const capacity = await client.spot.capacity({ location: 'us-mia-1' });
 
 // Send spot events to a webhook destination (created with client.objectStorage.createEventDestination)
 const rule = await client.spot.createEventRule({
@@ -927,6 +925,7 @@ const rule = await client.spot.createEventRule({
   destination_uuid: destination.uuid,
   events: ['vps.spot.interruption_notice', 'vps.spot.interrupted'],
 });
+const rules = await client.spot.listEventRules();
 await client.spot.updateEventRule(rule.uuid, { enabled: false });
 await client.spot.deleteEventRule(rule.uuid);
 ```
@@ -951,6 +950,8 @@ app.post('/hooks/spot', express.raw({ type: '*/*' }), (req, res) => {
   res.sendStatus(204);
 });
 ```
+
+Each webhook body also carries `delivery: { id, attempt }` (`event.delivery?.attempt`), and `project_id` can be `null`. The `spot` block of a Kubernetes worker has `kubernetes_worker: true` and never a countdown.
 
 ### Managed Databases
 
