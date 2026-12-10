@@ -905,6 +905,8 @@ const url = await getSignedUrl(
 
 ### Spot instances
 
+Each webhook body also carries `delivery: { id, attempt }` (`event.delivery?.attempt`), and `project_id` can be `null`. The `spot` block of a Kubernetes worker has `kubernetes_worker: true` and never a countdown.
+
 Spot plans (`plan.spot === true`, `gp.*.spot`) are cheaper and can be interrupted: the server gets
 a notice, then is deleted. The notice and the risk level are on the server itself.
 

@@ -196,6 +196,8 @@ export interface VPSPlanOption {
   discount_label?: string | null;
   /** 2 available, 1 out of stock. */
   status?: number;
+  /** True for spot plans (gp.*.spot): cheaper, and the server can be interrupted and deleted. */
+  spot?: boolean;
 }
 
 export interface VPSPlansResponse {
@@ -1354,6 +1356,8 @@ export interface KubernetesPlan {
   effective_price_per_hour?: number | null;
   discount_percent?: number | null;
   discount_label?: string | null;
+  /** True for spot plans: cheaper, and the nodes can be interrupted and deleted. */
+  spot?: boolean;
 }
 
 export interface KubernetesCluster {
@@ -3430,6 +3434,8 @@ export interface VPSSpot {
   /** null when there is no interruption notice. */
   interruption: SpotInterruptionNotice | null;
   interruption_risk: 'normal' | 'elevated';
+  /** True when the server is a worker of a Kubernetes cluster: it has no countdown notice. */
+  kubernetes_worker?: boolean;
 }
 
 export type SpotInterruptionState = 'notified' | 'completed' | 'completed_by_customer' | 'cancelled';
@@ -3445,7 +3451,7 @@ export interface SpotInterruption {
   vps_name: string;
   plan_name: string;
   location: string;
-  project_id: number;
+  project_id: number | null;
   kubernetes: SpotKubernetes | null;
   action: 'delete';
   state: SpotInterruptionState;
@@ -3536,7 +3542,7 @@ export interface UpdateSpotEventRuleRequest {
 export interface SpotEventData {
   vps_id: number;
   vps_name: string;
-  project_id: number;
+  project_id: number | null;
   plan_name: string;
   location: string;
   kubernetes: SpotKubernetes | null;
@@ -3574,6 +3580,8 @@ interface SpotEventBase<T extends SpotEventType, D> {
   type: T;
   created_at: string;
   data: SpotEventData & D;
+  /** Added to every delivery; absent in a stored payload. attempt starts at 1 and grows on each retry. */
+  delivery?: { id: string; attempt: number };
 }
 
 /**

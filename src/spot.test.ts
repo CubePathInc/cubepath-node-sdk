@@ -126,4 +126,16 @@ describe('Spot', () => {
     await c.vps.spotInterruptions(1, { before: page.next_before! });
     expect(routes(calls)[1]).toBe('GET /vps/1/spot/interruptions?before=2026-12-09T00%3A00%3A00Z');
   });
+
+  it('types spot on plans, kubernetes_worker, nullable project_id and the delivery block', async () => {
+    mockFetch({ plans: {} });
+    const plan: import('./types').VPSPlanOption = { plan_name: 'gp.small.spot', ram: 1, cpu: 1, storage: 1, bandwidth: 1, price_per_hour: 1, spot: true };
+    const kplan: import('./types').KubernetesPlan = { id: 'p', name: 'n', cpu: 1, ram: 1, storage: 1, price_per_hour: 1, spot: true };
+    const block: import('./types').VPSSpot = { interruption: null, interruption_risk: 'normal', kubernetes_worker: true };
+    const ev = { id: 'e', type: 'vps.spot.interruption_risk', created_at: 'x', delivery: { id: 'd', attempt: 2 },
+      data: { vps_id: 1, vps_name: 'v', project_id: null, plan_name: 'p', location: 'l', kubernetes: null, risk: { level: 'elevated', since: 's' } } } as SpotEvent;
+    expect(plan.spot && kplan.spot && block.kubernetes_worker).toBe(true);
+    expect(ev.delivery?.attempt).toBe(2);
+    expect(ev.data.project_id).toBeNull();
+  });
 });
