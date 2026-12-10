@@ -2490,7 +2490,8 @@ export interface BandwidthUsage {
 
 // ── Managed Databases ───────────────────────────────────────────────────────
 
-export type ManagedDatabaseEngine = 'mysql' | 'valkey' | 'postgresql';
+/** One of the names `listEngines` returns. */
+export type ManagedDatabaseEngine = 'mysql' | 'postgresql' | 'valkey' | 'clickhouse' | 'kafka';
 
 export interface ManagedDatabasePlan {
   uuid: string;
@@ -2504,6 +2505,13 @@ export interface ManagedDatabasePlan {
   max_replicas: number;
   /** Per node per hour. */
   price_per_hour: number;
+  /** Engine versions an instance on the plan can be created with, newest first (the first is the default). */
+  versions?: string[];
+  /**
+   * Limits of the plan that matter to a customer (max_partitions, max_partitions_per_topic, producer_byte_rate,
+   * consumer_byte_rate, max_table_num_to_throw); a value is null when the plan sets none.
+   */
+  limits?: Record<string, number | null>;
 }
 
 export interface ManagedDatabaseLocationPlans {
@@ -2526,6 +2534,8 @@ export interface ManagedDatabaseSummary {
   endpoint_port?: number | null;
   replicas: number;
   protected?: boolean;
+  /** Networks that can connect; null means any address. */
+  allowed_cidrs?: string[] | null;
 }
 
 export interface ManagedDatabase extends ManagedDatabaseSummary {
@@ -2535,8 +2545,16 @@ export interface ManagedDatabase extends ManagedDatabaseSummary {
   backup_enabled?: boolean;
   backup_schedule_cron?: string | null;
   backup_retention_days?: number;
+  /** Hour (UTC) of the daily full backup. */
+  backup_hour_utc?: number | null;
+  /** Lowest exact engine version among the active servers; `version` stays the series chosen at creation. */
+  engine_version?: string | null;
+  /** Host for reads; null for engines without one, such as ClickHouse and Kafka. */
+  read_host?: string | null;
   billing_type: string;
   updated_at: string;
+  /** Set on a finished Apache Kafka restore: the gaps of the backup and the final retention of each topic. */
+  restore_report?: Record<string, unknown> | null;
 }
 
 export interface CreateManagedDatabaseRequest {
@@ -2544,14 +2562,20 @@ export interface CreateManagedDatabaseRequest {
   /** 2-60 chars: lowercase letters, digits and hyphens. */
   name: string;
   engine: ManagedDatabaseEngine;
-  /** One of the supported versions of the engine, e.g. 8.0.39, 7.2.11 or 17.5.0. */
+  /** One of the versions of the plan (`plan.versions`). */
   version: string;
   /** The plan also sets the location. */
   plan_uuid: string;
-  /** Default 3; at least 3 for mysql and 2 for valkey and postgresql. */
+  /** Number of servers: 1 by default, or 3 for high availability (see `node_counts` of the engine). */
   replicas?: number;
   topology?: string;
-  backup?: { schedule_cron: string; retention_days?: number };
+  /** Backups are always on: hour_utc (0-23) is chosen for you when omitted; retention_days is 1-30 (1-25 for ClickHouse and Kafka). */
+  backup?: { hour_utc?: number; retention_days?: number };
+  /**
+   * Networks that can connect (IPv4 or IPv6 CIDR, at most 32; private, loopback, link-local and carrier-grade NAT
+   * ranges are refused). Omit it to leave the database open to any address.
+   */
+  allowed_cidrs?: string[];
 }
 
 export interface CreateManagedDatabaseResponse {
@@ -2566,13 +2590,18 @@ export interface CreateManagedDatabaseResponse {
 export interface UpdateManagedDatabaseRequest {
   name?: string;
   label?: string;
-  backup?: { enabled?: boolean; schedule_cron?: string; retention_days?: number };
+  /** Backups cannot be turned off. */
+  backup?: { hour_utc?: number; retention_days?: number };
+  /** Replaces the networks that can connect; it must not be empty. null opens the database to any address again. */
+  allowed_cidrs?: string[] | null;
 }
 
 /** Exactly one of replicas (horizontal) or plan_uuid (vertical). */
 export interface ScaleManagedDatabaseRequest {
   replicas?: number;
   plan_uuid?: string;
+  /** Must be true to go from 3 servers to 1 in Apache Kafka, because every topic then keeps a single copy of its data. */
+  confirm_data_redundancy_loss?: boolean;
 }
 
 export interface ScaleManagedDatabaseResponse {
@@ -2582,13 +2611,32 @@ export interface ScaleManagedDatabaseResponse {
   plan?: string | null;
 }
 
-export interface ManagedDatabaseCredentials {
+/**
+ * One address a client connects to. role is primary, read, bootstrap (Kafka: the address that finds the brokers) or
+ * broker (Kafka: one server); protocol is mysql, postgresql, redis, clickhouse-native, https or kafka.
+ */
+export interface ManagedDatabaseEndpoint {
+  name: string;
+  role: string;
+  protocol: string;
   host: string;
+  port: number;
+  tls: boolean;
+}
+
+export interface ManagedDatabaseCredentials {
+  /** host, port and uri are the main endpoint (the Kafka uri is the bootstrap host:port). */
+  host: string;
+  read_host?: string | null;
   port: number;
   username: string;
   password: string;
   /** Connection URI, e.g. mysql://user:pass@host:port. */
   uri: string;
+  /** Every address of the database. */
+  endpoints?: ManagedDatabaseEndpoint[];
+  /** Client settings that are not a host or a port (Kafka: security_protocol and sasl_mechanism). */
+  connection_options?: Record<string, string>;
 }
 
 export interface ManagedDatabaseConfigParam {
@@ -2645,10 +2693,18 @@ export interface CreateLogicalDatabaseResponse {
   status: string;
 }
 
+export type ManagedDatabaseAccessLevel = 'read' | 'write' | 'admin';
+
 export interface ManagedDatabaseUser {
   uuid: string;
   username: string;
   status: string;
+  /** read, write or admin in ClickHouse; the other engines keep write. */
+  access_level?: string;
+  /** Logical databases the user reaches; null means every database. */
+  database_scope?: string[] | null;
+  /** False for a user created with SQL whose password the platform does not know until a password reset. */
+  password_managed?: boolean;
   created_at?: string | null;
 }
 
@@ -2656,6 +2712,10 @@ export interface CreateManagedDatabaseUserRequest {
   username: string;
   /** 12-64 chars; omit to have one generated. */
   password?: string;
+  /** ClickHouse only (the other engines refuse it): read, write (default) or admin. */
+  access_level?: ManagedDatabaseAccessLevel;
+  /** ClickHouse only: the logical databases the user can reach; omit it for every database. */
+  database_scope?: string[];
 }
 
 export interface CreateManagedDatabaseUserResponse {
@@ -2664,6 +2724,221 @@ export interface CreateManagedDatabaseUserResponse {
   username: string;
   /** Returned only here: store it now. */
   password: string;
+  status: string;
+}
+
+/** Changes the access of a user (ClickHouse). Set at least one field. */
+export interface UpdateManagedDatabaseUserRequest {
+  access_level?: ManagedDatabaseAccessLevel;
+  /** Replaces the logical databases the user can reach; null gives the user every database again. */
+  database_scope?: string[] | null;
+}
+
+/** A user change is applied in the background: follow status. */
+export interface UpdateManagedDatabaseUserResponse {
+  detail: string;
+  uuid: string;
+  username: string;
+  status: string;
+  /** Set in Kafka: a new user has access to nothing until it gets ACL rules. */
+  notice?: string | null;
+}
+
+// Engines
+
+/** An address kind of an engine. A "<ordinal>" in name stands for the number of a server (Kafka brokers). */
+export interface ManagedDatabaseEngineEndpoint {
+  name: string;
+  role: string;
+  protocol: string;
+  port: number;
+  tls: boolean;
+}
+
+export interface ManagedDatabaseEngineFeatures {
+  databases: boolean;
+  topics: boolean;
+  acls: boolean;
+  /** Access levels of a user; null when the engine has none. */
+  user_levels: string[] | null;
+  backups: boolean;
+  point_in_time: boolean;
+  point_in_time_precision: string | null;
+  restore_topics: boolean;
+  read_host: boolean;
+  failovers: boolean;
+  switchover: boolean;
+  allowed_cidrs: boolean;
+}
+
+/** Range of days backups are kept for an engine. */
+export interface ManagedDatabaseEngineBackupRetention {
+  min: number;
+  max: number;
+  default: number;
+}
+
+/**
+ * A tunable parameter of an engine. max is null when it depends on the plan (max_from_plan: vcpu, ram_0.6 or
+ * disk_0.8); also_allow lists the values accepted besides the range.
+ */
+export interface ManagedDatabaseEngineConfigParam {
+  type: string;
+  default: unknown;
+  min?: unknown;
+  max?: unknown;
+  enum?: unknown[] | null;
+  decimals?: number | null;
+  max_length?: number | null;
+  max_from_plan?: string | null;
+  also_allow?: number[] | null;
+  requires_restart: boolean;
+  description: string;
+}
+
+/**
+ * A database engine: versions, topology, node counts, endpoints, features and tunable parameters. model is
+ * withprimary or leaderless; object_types lists the kinds of objects the API manages for it (database, user, topic,
+ * acl).
+ */
+export interface ManagedDatabaseEngineInfo {
+  engine: ManagedDatabaseEngine;
+  label: string;
+  versions: string[];
+  default_version: string | null;
+  topology: string;
+  model: string;
+  node_counts: number[];
+  default_port: number;
+  endpoints: ManagedDatabaseEngineEndpoint[];
+  connection_options: Record<string, string>;
+  features: ManagedDatabaseEngineFeatures;
+  backup_retention: ManagedDatabaseEngineBackupRetention;
+  config: Record<string, ManagedDatabaseEngineConfigParam>;
+  object_types: string[];
+  alert_metrics: string[];
+}
+
+// Backups and restores
+
+/** Confirms that an on-demand backup was started. */
+export interface ManagedDatabaseBackupResponse {
+  detail: string;
+  uuid: string;
+}
+
+/** Creates a new database from the backups of an existing one; the original is never touched. */
+export interface RestoreManagedDatabaseRequest {
+  /** Name of the new database. */
+  name: string;
+  /**
+   * ISO 8601, UTC without offset. PostgreSQL and MySQL restore to the exact second, Valkey to the last backup at or
+   * before it, Apache Kafka to the copy cycle closest to it (about 5 minutes); ClickHouse does not restore to a
+   * moment and always uses the latest backup. Omit it for the most recent data.
+   */
+  restore_to_time?: string;
+  /** Kafka only: the topics to bring (at most 100, no repeats). Omit it to bring every topic. */
+  restore_topics?: string[];
+  /** Defaults to the original's. */
+  project_id?: number;
+  /** Defaults to the original's; it needs the same engine and location, with at least the original's disk. */
+  plan_uuid?: string;
+}
+
+// Apache Kafka topics and ACL rules
+
+/**
+ * An Apache Kafka topic. source is managed (created through the API) or external (created with your own Kafka client
+ * and adopted); status is pending, active, error or deleting; replication_factor is the number of servers.
+ */
+export interface ManagedDatabaseTopic {
+  uuid: string;
+  name: string;
+  partitions: number;
+  replication_factor: number;
+  retention_ms: number | null;
+  retention_bytes: number | null;
+  cleanup_policy: string;
+  max_message_bytes: number | null;
+  source: string;
+  status: string;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+/** Creates a topic. An omitted optional field leaves the default. */
+export interface CreateManagedDatabaseTopicRequest {
+  /** 1 to 249 letters, digits, ".", "_" or "-". */
+  name: string;
+  /** From 1 to the cap of the plan. */
+  partitions: number;
+  /** From 3600000 (1 hour) to 31536000000 (365 days). */
+  retention_ms?: number;
+  /** Per partition and replica, at least 1048576. */
+  retention_bytes?: number;
+  /** delete (default), compact or compact,delete. */
+  cleanup_policy?: string;
+  /** From 1024 to 16777216. */
+  max_message_bytes?: number;
+}
+
+/**
+ * Changes a topic; set at least one field. Partitions can only grow. null on retention_ms, retention_bytes or
+ * max_message_bytes puts the default of the cluster back.
+ */
+export interface UpdateManagedDatabaseTopicRequest {
+  partitions?: number;
+  retention_ms?: number | null;
+  retention_bytes?: number | null;
+  cleanup_policy?: string;
+  max_message_bytes?: number | null;
+}
+
+/** Response of a topic creation, change or deletion, applied in the background: follow status. */
+export interface ManagedDatabaseTopicChange {
+  detail: string;
+  uuid: string;
+  name: string;
+  status: string;
+}
+
+/**
+ * An Apache Kafka access rule. role is producer, consumer, producer_consumer or admin; the pattern types are literal
+ * or prefixed. A null group pattern means the same type and pattern as the topic's. status is pending, active, error
+ * or deleting.
+ */
+export interface ManagedDatabaseACL {
+  uuid: string;
+  user_uuid: string;
+  role: string;
+  topic_pattern_type: string;
+  topic_pattern: string;
+  group_pattern_type: string | null;
+  group_pattern: string | null;
+  status: string;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+/**
+ * Creates an access rule of a user on topics and, for the roles that read, on consumer groups. topic_pattern is a
+ * topic name (literal) or its start (prefixed), 1 to 249 letters, digits, ".", "_" and "-"; a single "*" with literal
+ * means every topic. The group fields only apply to consumer, producer_consumer and admin; omit both to use the
+ * topic pattern.
+ */
+export interface CreateManagedDatabaseACLRequest {
+  user_uuid: string;
+  role: 'producer' | 'consumer' | 'producer_consumer' | 'admin';
+  topic_pattern_type: 'literal' | 'prefixed';
+  topic_pattern: string;
+  group_pattern_type?: 'literal' | 'prefixed';
+  group_pattern?: string;
+}
+
+/** Response of an ACL rule creation, applied in the background: follow status. */
+export interface ManagedDatabaseACLCreated {
+  detail: string;
+  uuid: string;
   status: string;
 }
 

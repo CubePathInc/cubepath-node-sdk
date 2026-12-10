@@ -5,6 +5,18 @@ import {
   ManagedDatabaseSummary,
   ManagedDatabaseLocationPlans,
   ManagedDatabaseEngine,
+  ManagedDatabaseEngineInfo,
+  ManagedDatabaseBackupResponse,
+  RestoreManagedDatabaseRequest,
+  ManagedDatabaseTopic,
+  CreateManagedDatabaseTopicRequest,
+  UpdateManagedDatabaseTopicRequest,
+  ManagedDatabaseTopicChange,
+  ManagedDatabaseACL,
+  CreateManagedDatabaseACLRequest,
+  ManagedDatabaseACLCreated,
+  UpdateManagedDatabaseUserRequest,
+  UpdateManagedDatabaseUserResponse,
   CreateManagedDatabaseRequest,
   CreateManagedDatabaseResponse,
   UpdateManagedDatabaseRequest,
@@ -22,7 +34,7 @@ import {
   CreateManagedDatabaseUserResponse,
 } from '../types';
 
-/** Logical databases inside a MySQL or PostgreSQL instance (Valkey has none). */
+/** Logical databases inside a MySQL, PostgreSQL or ClickHouse instance (Valkey and Kafka have none). */
 export class ManagedDatabaseDatabasesService {
   constructor(private readonly http: HttpClient) {}
 
@@ -53,18 +65,80 @@ export class ManagedDatabaseUsersService {
     return this.http.post<CreateManagedDatabaseUserResponse>(`/managed-databases/${mdUUID}/users`, req);
   }
 
+  /** Changes the access level and the logical databases of a user (ClickHouse), applied in the background. */
+  async update(
+    mdUUID: string,
+    userUUID: string,
+    req: UpdateManagedDatabaseUserRequest,
+  ): Promise<UpdateManagedDatabaseUserResponse> {
+    return this.http.patch<UpdateManagedDatabaseUserResponse>(`/managed-databases/${mdUUID}/users/${userUUID}`, req);
+  }
+
   async delete(mdUUID: string, userUUID: string): Promise<DetailResponse> {
     return this.http.delete<DetailResponse>(`/managed-databases/${mdUUID}/users/${userUUID}`);
+  }
+}
+
+/** Apache Kafka topics. Every change is applied in the background: follow status. */
+export class ManagedDatabaseTopicsService {
+  constructor(private readonly http: HttpClient) {}
+
+  async list(mdUUID: string): Promise<ManagedDatabaseTopic[]> {
+    return this.http.get<ManagedDatabaseTopic[]>(`/managed-databases/${mdUUID}/topics`);
+  }
+
+  async create(mdUUID: string, req: CreateManagedDatabaseTopicRequest): Promise<ManagedDatabaseTopicChange> {
+    return this.http.post<ManagedDatabaseTopicChange>(`/managed-databases/${mdUUID}/topics`, req);
+  }
+
+  /** Partitions can only grow; a null retention or max message size puts the default back. */
+  async update(
+    mdUUID: string,
+    topicUUID: string,
+    req: UpdateManagedDatabaseTopicRequest,
+  ): Promise<ManagedDatabaseTopicChange> {
+    return this.http.patch<ManagedDatabaseTopicChange>(`/managed-databases/${mdUUID}/topics/${topicUUID}`, req);
+  }
+
+  /** Deletes the topic and its data. */
+  async delete(mdUUID: string, topicUUID: string): Promise<ManagedDatabaseTopicChange> {
+    return this.http.delete<ManagedDatabaseTopicChange>(`/managed-databases/${mdUUID}/topics/${topicUUID}`);
+  }
+}
+
+/** Apache Kafka ACL rules: what each user can do on which topics and consumer groups. A new user has access to nothing until it gets a rule. */
+export class ManagedDatabaseACLsService {
+  constructor(private readonly http: HttpClient) {}
+
+  async list(mdUUID: string): Promise<ManagedDatabaseACL[]> {
+    return this.http.get<ManagedDatabaseACL[]>(`/managed-databases/${mdUUID}/acls`);
+  }
+
+  async create(mdUUID: string, req: CreateManagedDatabaseACLRequest): Promise<ManagedDatabaseACLCreated> {
+    return this.http.post<ManagedDatabaseACLCreated>(`/managed-databases/${mdUUID}/acls`, req);
+  }
+
+  async delete(mdUUID: string, aclUUID: string): Promise<DetailResponse> {
+    return this.http.delete<DetailResponse>(`/managed-databases/${mdUUID}/acls/${aclUUID}`);
   }
 }
 
 export class ManagedDatabasesService {
   public readonly databases: ManagedDatabaseDatabasesService;
   public readonly users: ManagedDatabaseUsersService;
+  public readonly topics: ManagedDatabaseTopicsService;
+  public readonly acls: ManagedDatabaseACLsService;
 
   constructor(private readonly http: HttpClient) {
     this.databases = new ManagedDatabaseDatabasesService(http);
     this.users = new ManagedDatabaseUsersService(http);
+    this.topics = new ManagedDatabaseTopicsService(http);
+    this.acls = new ManagedDatabaseACLsService(http);
+  }
+
+  /** The engines the platform offers with their versions, node counts, endpoints, features and parameters. */
+  async listEngines(): Promise<ManagedDatabaseEngineInfo[]> {
+    return this.http.get<ManagedDatabaseEngineInfo[]>('/managed-databases/engines');
   }
 
   /** Plans grouped by location. Prices are per node per hour. */
@@ -86,7 +160,7 @@ export class ManagedDatabasesService {
     return this.http.post<CreateManagedDatabaseResponse>('/managed-databases/', req);
   }
 
-  /** Change the name, label or backup policy. */
+  /** Change the name, label, backup policy or allowed networks. */
   async update(mdUUID: string, req: UpdateManagedDatabaseRequest): Promise<DetailResponse> {
     return this.http.patch<DetailResponse>(`/managed-databases/${mdUUID}`, req);
   }
@@ -98,6 +172,19 @@ export class ManagedDatabasesService {
 
   async setProtection(mdUUID: string, enabled: boolean): Promise<DetailResponse> {
     return this.http.post<DetailResponse>(`/managed-databases/${mdUUID}/protection`, { enabled });
+  }
+
+  /** Starts a full backup now, in addition to the daily one. The database stays available while it runs. */
+  async backup(mdUUID: string): Promise<ManagedDatabaseBackupResponse> {
+    return this.http.post<ManagedDatabaseBackupResponse>(`/managed-databases/${mdUUID}/backups`);
+  }
+
+  /**
+   * Creates a new database from the backups of an existing one; the original is never touched. Provisioning
+   * continues in the background: poll get until the new database is "active".
+   */
+  async restore(mdUUID: string, req: RestoreManagedDatabaseRequest): Promise<CreateManagedDatabaseResponse> {
+    return this.http.post<CreateManagedDatabaseResponse>(`/managed-databases/${mdUUID}/restore`, req);
   }
 
   /** Change the replica count or move to another plan of the same engine and location. */

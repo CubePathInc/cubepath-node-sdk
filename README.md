@@ -905,7 +905,7 @@ const url = await getSignedUrl(
 
 ### Managed Databases
 
-MySQL, PostgreSQL and Valkey. Databases are provisioned asynchronously: poll `get` until
+MySQL, PostgreSQL, Valkey, ClickHouse and Apache Kafka. Databases are provisioned asynchronously: poll `get` until
 `status` is `active`. Prices are per node (replica) per hour.
 
 ```typescript
@@ -924,7 +924,7 @@ const db = await client.managedDatabases.create({
 const detail = await client.managedDatabases.get(db.uuid);
 const creds = await client.managedDatabases.getCredentials(db.uuid); // host, port, username, password, uri
 
-// Logical databases (not for Valkey) and users: the user password is only returned here
+// Logical databases (not for Valkey or Kafka) and users: the user password is only returned here
 await client.managedDatabases.databases.create(db.uuid, 'appdb');
 const user = await client.managedDatabases.users.create(db.uuid, { username: 'app' });
 
@@ -942,6 +942,28 @@ await client.managedDatabases.setProtection(db.uuid, true);
 await client.managedDatabases.update(db.uuid, { label: 'production' });
 await client.managedDatabases.setProtection(db.uuid, false);
 await client.managedDatabases.delete(db.uuid);
+
+// What each engine offers: versions, node counts, endpoints, features
+const engines = await client.managedDatabases.listEngines();
+
+// ClickHouse: users take an access level and the databases they reach
+await client.managedDatabases.users.create(db.uuid, { username: 'ro', access_level: 'read', database_scope: ['app'] });
+await client.managedDatabases.users.update(db.uuid, user.uuid, { access_level: 'write', database_scope: null });
+
+// Apache Kafka: topics and ACL rules (a new user has access to nothing until it gets a rule)
+const topic = await client.managedDatabases.topics.create(db.uuid, { name: 'orders', partitions: 3 });
+await client.managedDatabases.acls.create(db.uuid, {
+  user_uuid: user.uuid,
+  role: 'producer_consumer',
+  topic_pattern_type: 'prefixed',
+  topic_pattern: 'orders',
+});
+await client.managedDatabases.scale(db.uuid, { replicas: 1, confirm_data_redundancy_loss: true }); // from 3 servers to 1
+
+// Allowed networks (null opens the database to any address), on-demand backup and restore
+await client.managedDatabases.update(db.uuid, { allowed_cidrs: ['203.0.113.0/24'] });
+await client.managedDatabases.backup(db.uuid);
+await client.managedDatabases.restore(db.uuid, { name: 'orders-copy', restore_topics: ['orders'] });
 ```
 
 ### DDoS Mitigation

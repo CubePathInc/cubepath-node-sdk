@@ -92,6 +92,106 @@ describe('ManagedDatabasesService', () => {
   });
 });
 
+describe('ManagedDatabasesService: ClickHouse and Kafka', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('covers engines, backups, restores and the new instance fields', async () => {
+    const calls = mockFetch({});
+    const md = client().managedDatabases;
+    await md.listEngines();
+    await md.listPlans('kafka');
+    await md.create({
+      project_id: 1,
+      name: 'events',
+      engine: 'kafka',
+      version: '4.0',
+      plan_uuid: 'p1',
+      replicas: 1,
+      backup: { retention_days: 7 },
+      allowed_cidrs: ['203.0.113.0/24'],
+    });
+    await md.update('m1', { allowed_cidrs: null });
+    await md.scale('m1', { replicas: 1, confirm_data_redundancy_loss: true });
+    await md.backup('m1');
+    await md.restore('m1', { name: 'copy', restore_to_time: '2026-12-01T10:00:00', restore_topics: ['a', 'b'] });
+    expect(routes(calls)).toEqual([
+      'GET /managed-databases/engines',
+      'GET /managed-database-plans/?engine=kafka',
+      'POST /managed-databases/',
+      'PATCH /managed-databases/m1',
+      'POST /managed-databases/m1/scale',
+      'POST /managed-databases/m1/backups',
+      'POST /managed-databases/m1/restore',
+    ]);
+    expect(calls[2].body).toEqual({
+      project_id: 1,
+      name: 'events',
+      engine: 'kafka',
+      version: '4.0',
+      plan_uuid: 'p1',
+      replicas: 1,
+      backup: { retention_days: 7 },
+      allowed_cidrs: ['203.0.113.0/24'],
+    });
+    expect(calls[3].body).toEqual({ allowed_cidrs: null });
+    expect(calls[4].body).toEqual({ replicas: 1, confirm_data_redundancy_loss: true });
+    expect(calls[6].body).toEqual({ name: 'copy', restore_to_time: '2026-12-01T10:00:00', restore_topics: ['a', 'b'] });
+  });
+
+  it('decodes credentials with endpoints and engines', async () => {
+    mockFetch(
+      {
+        host: 'k1.example',
+        read_host: null,
+        port: 9093,
+        username: 'admin',
+        password: 'x',
+        uri: 'k1.example:9093',
+        endpoints: [{ name: 'bootstrap', role: 'bootstrap', protocol: 'kafka', host: 'k1.example', port: 9093, tls: true }],
+        connection_options: { security_protocol: 'SASL_SSL' },
+      },
+      [{ engine: 'kafka', model: 'leaderless', node_counts: [1, 3], features: { topics: true, user_levels: null } }],
+    );
+    const md = client().managedDatabases;
+    const creds = await md.getCredentials('m1');
+    expect(creds.endpoints?.[0].role).toBe('bootstrap');
+    expect(creds.connection_options?.security_protocol).toBe('SASL_SSL');
+    const engines = await md.listEngines();
+    expect(engines[0].features.user_levels).toBeNull();
+    expect(engines[0].node_counts).toEqual([1, 3]);
+  });
+
+  it('covers user access, topics and ACL rules', async () => {
+    const calls = mockFetch({});
+    const md = client().managedDatabases;
+    await md.users.create('m1', { username: 'ro', access_level: 'read', database_scope: ['a'] });
+    await md.users.update('m1', 'u1', { access_level: 'admin', database_scope: null });
+    await md.topics.list('m1');
+    await md.topics.create('m1', { name: 'orders', partitions: 3, retention_ms: 3600000 });
+    await md.topics.update('m1', 't1', { partitions: 6, retention_ms: null });
+    await md.topics.delete('m1', 't1');
+    await md.acls.list('m1');
+    await md.acls.create('m1', { user_uuid: 'u1', role: 'consumer', topic_pattern_type: 'prefixed', topic_pattern: 'orders' });
+    await md.acls.delete('m1', 'a1');
+    expect(routes(calls)).toEqual([
+      'POST /managed-databases/m1/users',
+      'PATCH /managed-databases/m1/users/u1',
+      'GET /managed-databases/m1/topics',
+      'POST /managed-databases/m1/topics',
+      'PATCH /managed-databases/m1/topics/t1',
+      'DELETE /managed-databases/m1/topics/t1',
+      'GET /managed-databases/m1/acls',
+      'POST /managed-databases/m1/acls',
+      'DELETE /managed-databases/m1/acls/a1',
+    ]);
+    expect(calls[0].body).toEqual({ username: 'ro', access_level: 'read', database_scope: ['a'] });
+    expect(calls[1].body).toEqual({ access_level: 'admin', database_scope: null });
+    expect(calls[3].body).toEqual({ name: 'orders', partitions: 3, retention_ms: 3600000 });
+    expect(calls[4].body).toEqual({ partitions: 6, retention_ms: null });
+    expect(calls[7].body).toEqual({ user_uuid: 'u1', role: 'consumer', topic_pattern_type: 'prefixed', topic_pattern: 'orders' });
+  });
+});
+
 describe('DDoSMitigationService', () => {
   afterEach(() => jest.restoreAllMocks());
 

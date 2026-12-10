@@ -27,6 +27,8 @@ describe('CubePath', () => {
     expect(client.managedDatabases).toBeDefined();
     expect(client.managedDatabases.databases).toBeDefined();
     expect(client.managedDatabases.users).toBeDefined();
+    expect(client.managedDatabases.topics).toBeDefined();
+    expect(client.managedDatabases.acls).toBeDefined();
     expect(client.ddosMitigation).toBeDefined();
     expect(client.ddosMitigation.firewall).toBeDefined();
     expect(client.ddosMitigation.prefixLists).toBeDefined();
