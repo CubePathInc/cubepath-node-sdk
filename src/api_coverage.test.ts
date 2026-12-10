@@ -161,6 +161,34 @@ describe('ManagedDatabasesService: ClickHouse and Kafka', () => {
     expect(engines[0].node_counts).toEqual([1, 3]);
   });
 
+  it('types the restore report of a restored Kafka instance', async () => {
+    mockFetch({
+      uuid: 'm2',
+      engine: 'kafka',
+      restore_report: {
+        summary: '1 topic restored, 1 gap',
+        topics: [
+          {
+            name: 'orders',
+            records: 1200,
+            retention_ms_original: 3600000,
+            retention_ms_final: 86400000,
+            retention_extended: true,
+            gaps: [{ partition: 0, from_offset: 10, to_offset: 20 }],
+          },
+        ],
+        warnings: ['a gap in orders'],
+      },
+    });
+    const db = await client().managedDatabases.get('m2');
+    const report = db.restore_report;
+    expect(report?.summary).toBe('1 topic restored, 1 gap');
+    expect(report?.topics[0].retention_ms_final).toBe(86400000);
+    expect(report?.topics[0].retention_extended).toBe(true);
+    expect(report?.topics[0].gaps[0].to_offset).toBe(20);
+    expect(report?.warnings).toEqual(['a gap in orders']);
+  });
+
   it('covers user access, topics and ACL rules', async () => {
     const calls = mockFetch({});
     const md = client().managedDatabases;

@@ -2538,6 +2538,31 @@ export interface ManagedDatabaseSummary {
   allowed_cidrs?: string[] | null;
 }
 
+/** A range of offsets of one partition that the backup did not have. */
+export interface RestoreReportGap {
+  partition: number;
+  from_offset: number;
+  to_offset: number;
+}
+
+/** What the restore did with one Apache Kafka topic. */
+export interface RestoreReportTopic {
+  name: string;
+  records?: number | null;
+  retention_ms_original?: number | null;
+  retention_ms_final?: number | null;
+  /** True when the retention was lengthened so the restored records are not deleted at once. */
+  retention_extended: boolean;
+  gaps: RestoreReportGap[];
+}
+
+/** Result of an Apache Kafka restore: the gaps of the backup and the final retention of each topic. */
+export interface RestoreReport {
+  summary: string;
+  topics: RestoreReportTopic[];
+  warnings: string[];
+}
+
 export interface ManagedDatabase extends ManagedDatabaseSummary {
   topology: string;
   plan: ManagedDatabasePlan;
@@ -2554,7 +2579,7 @@ export interface ManagedDatabase extends ManagedDatabaseSummary {
   billing_type: string;
   updated_at: string;
   /** Set on a finished Apache Kafka restore: the gaps of the backup and the final retention of each topic. */
-  restore_report?: Record<string, unknown> | null;
+  restore_report?: RestoreReport | null;
 }
 
 export interface CreateManagedDatabaseRequest {
@@ -2701,7 +2726,7 @@ export interface ManagedDatabaseUser {
   status: string;
   /** read, write or admin in ClickHouse; the other engines keep write. */
   access_level?: string;
-  /** Logical databases the user reaches; null means every database. */
+  /** ClickHouse only: logical databases the user reaches; null means every database. Always null in the other engines. */
   database_scope?: string[] | null;
   /** False for a user created with SQL whose password the platform does not know until a password reset. */
   password_managed?: boolean;
@@ -2714,7 +2739,7 @@ export interface CreateManagedDatabaseUserRequest {
   password?: string;
   /** ClickHouse only (the other engines refuse it): read, write (default) or admin. */
   access_level?: ManagedDatabaseAccessLevel;
-  /** ClickHouse only: the logical databases the user can reach; omit it for every database. */
+  /** ClickHouse only (MySQL, PostgreSQL, Valkey and Kafka refuse it): the logical databases the user can reach; omit it for every database. */
   database_scope?: string[];
 }
 
@@ -2730,7 +2755,7 @@ export interface CreateManagedDatabaseUserResponse {
 /** Changes the access of a user (ClickHouse). Set at least one field. */
 export interface UpdateManagedDatabaseUserRequest {
   access_level?: ManagedDatabaseAccessLevel;
-  /** Replaces the logical databases the user can reach; null gives the user every database again. */
+  /** ClickHouse only: replaces the logical databases the user can reach; null gives the user every database again. */
   database_scope?: string[] | null;
 }
 
@@ -2905,7 +2930,9 @@ export interface ManagedDatabaseTopicChange {
 /**
  * An Apache Kafka access rule. role is producer, consumer, producer_consumer or admin; the pattern types are literal
  * or prefixed. A null group pattern means the same type and pattern as the topic's. status is pending, active, error
- * or deleting.
+ * or deleting. admin is producer_consumer plus reading the configuration of the matching topics and deleting their
+ * consumer groups; it does not create, change or delete topics (use the topics service). With a prefixed pattern every
+ * role but consumer can also create topics under the prefix with its own Kafka client.
  */
 export interface ManagedDatabaseACL {
   uuid: string;

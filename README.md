@@ -946,7 +946,7 @@ await client.managedDatabases.delete(db.uuid);
 // What each engine offers: versions, node counts, endpoints, features
 const engines = await client.managedDatabases.listEngines();
 
-// ClickHouse: users take an access level and the databases they reach
+// ClickHouse: users take an access level and the databases they reach (the other engines refuse database_scope)
 await client.managedDatabases.users.create(db.uuid, { username: 'ro', access_level: 'read', database_scope: ['app'] });
 await client.managedDatabases.users.update(db.uuid, user.uuid, { access_level: 'write', database_scope: null });
 
@@ -963,7 +963,10 @@ await client.managedDatabases.scale(db.uuid, { replicas: 1, confirm_data_redunda
 // Allowed networks (null opens the database to any address), on-demand backup and restore
 await client.managedDatabases.update(db.uuid, { allowed_cidrs: ['203.0.113.0/24'] });
 await client.managedDatabases.backup(db.uuid);
-await client.managedDatabases.restore(db.uuid, { name: 'orders-copy', restore_topics: ['orders'] });
+const copy = await client.managedDatabases.restore(db.uuid, { name: 'orders-copy', restore_topics: ['orders'] });
+// Once the restore has finished, the new instance carries the gaps of the backup and the final retention of each topic
+const report = (await client.managedDatabases.get(copy.uuid)).restore_report;
+for (const topic of report?.topics ?? []) console.log(topic.name, topic.records, topic.retention_ms_final, topic.gaps);
 ```
 
 ### DDoS Mitigation
