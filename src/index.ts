@@ -20,6 +20,7 @@ import { ManagedDatabasesService } from './services/managed_databases';
 import { DDoSMitigationService } from './services/ddos_mitigation';
 import { CloudAlertsService } from './services/cloud_alerts';
 import { TranscoderService } from './services/transcoder';
+import { SpotService } from './services/spot';
 
 export class CubePath {
   public readonly projects: ProjectsService;
@@ -42,6 +43,7 @@ export class CubePath {
   public readonly ddosMitigation: DDoSMitigationService;
   public readonly cloudAlerts: CloudAlertsService;
   public readonly transcoder: TranscoderService;
+  public readonly spot: SpotService;
 
   constructor(options: ClientOptions) {
     const http = new HttpClient(options);
@@ -66,6 +68,7 @@ export class CubePath {
     this.ddosMitigation = new DDoSMitigationService(http);
     this.cloudAlerts = new CloudAlertsService(http);
     this.transcoder = new TranscoderService(http);
+    this.spot = new SpotService(http);
   }
 }
 

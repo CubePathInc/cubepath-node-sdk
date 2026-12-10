@@ -97,6 +97,8 @@ export interface VPS {
   ipv6: string;
   network?: NetworkInfo;
   ssh_keys?: string[];
+  /** null when the server is not a spot instance. */
+  spot?: VPSSpot | null;
   created_at: string;
 }
 
@@ -112,6 +114,8 @@ export interface VPSPlan {
   effective_price_per_hour?: number | null;
   discount_percent?: number | null;
   discount_label?: string | null;
+  /** True for spot plans (gp.*.spot): cheaper, and the server can be interrupted and deleted. */
+  spot?: boolean;
 }
 
 export interface VPSTemplate {
@@ -3409,3 +3413,158 @@ export interface TranscoderJobOutputs {
   outputs: Array<{ type: string; bucket: string; key: string }> | null;
   destination: Record<string, unknown> | null;
 }
+
+// Spot instances
+
+/** The notice of an open interruption, as shown on the server. */
+export interface SpotInterruptionNotice {
+  id: string;
+  /** Always "delete": an interrupted spot server is deleted. */
+  action: 'delete';
+  notice_at: string;
+  action_at: string;
+  hard_stop_at: string;
+}
+
+export interface VPSSpot {
+  /** null when there is no interruption notice. */
+  interruption: SpotInterruptionNotice | null;
+  interruption_risk: 'normal' | 'elevated';
+}
+
+export type SpotInterruptionState = 'notified' | 'completed' | 'completed_by_customer' | 'cancelled';
+
+export interface SpotKubernetes {
+  cluster_uuid: string;
+  pool_uuid: string;
+}
+
+export interface SpotInterruption {
+  id: string;
+  vps_id: number;
+  vps_name: string;
+  plan_name: string;
+  location: string;
+  project_id: number;
+  kubernetes: SpotKubernetes | null;
+  action: 'delete';
+  state: SpotInterruptionState;
+  notice_at: string;
+  action_at: string;
+  hard_stop_at: string;
+  completed_at: string | null;
+}
+
+export interface SpotInterruptionPage {
+  interruptions: SpotInterruption[];
+  /** Pass as `before` to get the next page; null on the last page. */
+  next_before: string | null;
+}
+
+export interface SpotInterruptionOptions {
+  state?: SpotInterruptionState;
+  /** Organization-wide list only (client.spot.listInterruptions). */
+  project_id?: number;
+  /** Organization-wide list only (client.spot.listInterruptions). */
+  vps_id?: number;
+  /** ISO 8601, notice_at >= since. Organization-wide list only. */
+  since?: string;
+  /** 1 to 200, default 50. */
+  limit?: number;
+  /** ISO 8601, notice_at < before. */
+  before?: string;
+}
+
+export interface SpotCapacityOptions {
+  location?: string;
+  plan_name?: string;
+}
+
+export type SpotInterruptionBand = '<5%' | '5-10%' | '10-15%' | '15-20%' | '>20%';
+
+export interface SpotCapacityPlan {
+  plan_name: string;
+  location: string;
+  available: boolean;
+  interruptions_30d: number;
+  instance_months_30d: number;
+  interruption_rate_30d: number;
+  interruption_band: SpotInterruptionBand;
+}
+
+export interface SpotCapacity {
+  generated_at: string;
+  window_days: number;
+  plans: SpotCapacityPlan[];
+}
+
+export type SpotEventType =
+  | 'vps.spot.interruption_notice'
+  | 'vps.spot.interrupted'
+  | 'vps.spot.interruption_risk'
+  | 'vps.spot.interruption_cancelled';
+
+export interface SpotEventRule {
+  uuid: string;
+  name: string;
+  destination_uuid: string;
+  destination_name: string;
+  events: SpotEventType[];
+  project_id: number | null;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string | null;
+}
+
+export interface CreateSpotEventRuleRequest {
+  name: string;
+  destination_uuid: string;
+  /** At least one, no repeats. */
+  events: SpotEventType[];
+  project_id?: number | null;
+  enabled?: boolean;
+}
+
+/** The destination and the project of a rule cannot change: delete it and create another. */
+export interface UpdateSpotEventRuleRequest {
+  name?: string;
+  events?: SpotEventType[];
+  enabled?: boolean;
+}
+
+/** The common part of the JSON body of a spot webhook delivery. */
+export interface SpotEventData {
+  vps_id: number;
+  vps_name: string;
+  project_id: number;
+  plan_name: string;
+  location: string;
+  kubernetes: SpotKubernetes | null;
+}
+
+export interface SpotEventInterruption {
+  id: string;
+  action: 'delete';
+  state: SpotInterruptionState;
+  notice_at: string;
+  action_at: string;
+  hard_stop_at: string;
+  completed_at: string | null;
+}
+
+interface SpotEventBase<T extends SpotEventType, D> {
+  id: string;
+  type: T;
+  created_at: string;
+  data: SpotEventData & D;
+}
+
+/**
+ * The JSON body of a spot webhook delivery, discriminated by `type`. Verify the signature
+ * with verifyStorageEventSignature (same scheme as the Object Storage events) before parsing it.
+ */
+export type SpotEvent =
+  | SpotEventBase<'vps.spot.interruption_notice', { interruption: SpotEventInterruption }>
+  | SpotEventBase<'vps.spot.interrupted', { interruption: SpotEventInterruption }>
+  | SpotEventBase<'vps.spot.interruption_cancelled', { interruption: SpotEventInterruption }>
+  | SpotEventBase<'vps.spot.interruption_risk', { risk: { level: 'elevated'; since: string } }>;

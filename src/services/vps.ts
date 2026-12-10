@@ -20,7 +20,11 @@ import {
   CreateAvailabilityGroupRequest,
   CreateAvailabilityGroupResponse,
   AvailabilityGroupMemberResponse,
+  VPSSpot,
+  SpotInterruptionPage,
+  SpotInterruptionOptions,
 } from '../types';
+import { spotInterruptionQuery } from './spot';
 
 export class VPSBackupsService {
   constructor(private readonly http: HttpClient) {}
@@ -205,5 +209,22 @@ export class VPSService {
 
   async detachNetwork(vpsId: string): Promise<DetailResponse> {
     return this.http.delete<DetailResponse>(`/vps/${vpsId}/network`);
+  }
+
+  /** The spot block of a spot instance: open interruption notice and risk level. 404 if the server is not spot. */
+  async spot(vpsId: string | number): Promise<VPSSpot> {
+    return this.http.get<VPSSpot>(`/vps/${vpsId}/spot`);
+  }
+
+  /** Interruption history of one server (also after it was deleted). Accepts state, limit and before. */
+  async spotInterruptions(
+    vpsId: string | number,
+    opts?: Pick<SpotInterruptionOptions, 'state' | 'limit' | 'before'>,
+  ): Promise<SpotInterruptionPage> {
+    const { state, limit, before } = opts ?? {};
+    return this.http.get<SpotInterruptionPage>(
+      `/vps/${vpsId}/spot/interruptions`,
+      spotInterruptionQuery({ state, limit, before }),
+    );
   }
 }
