@@ -875,6 +875,53 @@ app.post('/hooks/storage', express.raw({ type: '*/*' }), (req, res) => {
 });
 ```
 
+### Spot instances
+
+Spot plans (`plan.spot === true`, `gp.*.spot`) are cheaper and can be interrupted: the server gets
+a notice, then is deleted. The notice and the risk level are on the server itself.
+
+```typescript
+const spot = await client.vps.spot(vpsId); // 404 when the server is not spot
+if (spot.interruption) console.log('deleted at', spot.interruption.action_at);
+console.log(spot.interruption_risk); // 'normal' | 'elevated'
+
+const history = await client.vps.spotInterruptions(vpsId, { state: 'completed', limit: 20 });
+const page = await client.spot.listInterruptions({ project_id: 7, since: '2026-12-01T00:00:00Z' });
+// next page: client.spot.listInterruptions({ before: page.next_before ?? undefined })
+
+const capacity = await client.spot.capacity({ location: 'Miami' });
+
+// Send spot events to a webhook destination (created with client.objectStorage.createEventDestination)
+const rule = await client.spot.createEventRule({
+  name: 'failover',
+  destination_uuid: destination.uuid,
+  events: ['vps.spot.interruption_notice', 'vps.spot.interrupted'],
+});
+await client.spot.updateEventRule(rule.uuid, { enabled: false });
+await client.spot.deleteEventRule(rule.uuid);
+```
+
+Spot webhooks are signed like the Object Storage ones. Verify against the raw body, then parse it as a `SpotEvent`:
+
+```typescript
+import express from 'express';
+import { verifyStorageEventSignature, SpotEvent } from '@cubepath/sdk';
+
+app.post('/hooks/spot', express.raw({ type: '*/*' }), (req, res) => {
+  try {
+    verifyStorageEventSignature(secret, req.header('CubePath-Timestamp') ?? '', req.body,
+      req.header('CubePath-Signature') ?? '');
+  } catch {
+    return res.sendStatus(401);
+  }
+  const event = JSON.parse(req.body.toString('utf8')) as SpotEvent;
+  if (event.type === 'vps.spot.interruption_notice') {
+    // drain event.data.vps_id before event.data.interruption.action_at
+  }
+  res.sendStatus(204);
+});
+```
+
 #### Presigned URLs
 
 This SDK talks to the CubePath API, not to S3. To share one object for a while, sign a
