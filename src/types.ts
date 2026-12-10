@@ -2637,8 +2637,8 @@ export interface ScaleManagedDatabaseResponse {
 }
 
 /**
- * One address a client connects to. role is primary, read, bootstrap (Kafka: the address that finds the brokers) or
- * broker (Kafka: one server); protocol is mysql, postgresql, redis, clickhouse-native, https or kafka.
+ * One address a client connects to. role is primary, read, bootstrap (Kafka: the address that finds the brokers),
+ * broker (Kafka: one server) or schema_registry (Kafka: the Schema Registry, same user and password as Kafka); protocol is mysql, postgresql, redis, clickhouse-native, https or kafka.
  */
 export interface ManagedDatabaseEndpoint {
   name: string;
@@ -2662,6 +2662,8 @@ export interface ManagedDatabaseCredentials {
   endpoints?: ManagedDatabaseEndpoint[];
   /** Client settings that are not a host or a port (Kafka: security_protocol and sasl_mechanism). */
   connection_options?: Record<string, string>;
+  /** Kafka: https URL of the Schema Registry, from its endpoint (same user and password, HTTP Basic); null if none. */
+  schema_registry_url?: string | null;
 }
 
 export interface ManagedDatabaseConfigParam {
@@ -2794,6 +2796,8 @@ export interface ManagedDatabaseEngineFeatures {
   failovers: boolean;
   switchover: boolean;
   allowed_cidrs: boolean;
+  /** The engine offers a Schema Registry (Kafka). */
+  schema_registry: boolean;
 }
 
 /** Range of days backups are kept for an engine. */

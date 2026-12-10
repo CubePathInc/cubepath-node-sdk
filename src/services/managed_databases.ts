@@ -192,9 +192,14 @@ export class ManagedDatabasesService {
     return this.http.post<ScaleManagedDatabaseResponse>(`/managed-databases/${mdUUID}/scale`, req);
   }
 
-  /** Admin credentials and connection URI; needs a token with write access. */
+  /**
+   * Admin credentials and connection URI; needs a token with write access. For Kafka, schema_registry_url is the
+   * https URL of the Schema Registry (built from its endpoint; same user and password, HTTP Basic), null otherwise.
+   */
   async getCredentials(mdUUID: string): Promise<ManagedDatabaseCredentials> {
-    return this.http.get<ManagedDatabaseCredentials>(`/managed-databases/${mdUUID}/credentials`);
+    const creds = await this.http.get<ManagedDatabaseCredentials>(`/managed-databases/${mdUUID}/credentials`);
+    const registry = creds.endpoints?.find((e) => e.role === 'schema_registry');
+    return { ...creds, schema_registry_url: registry ? `https://${registry.host}:${registry.port}` : null };
   }
 
   /** Generates a new admin password; read it with getCredentials once the database is active again. */

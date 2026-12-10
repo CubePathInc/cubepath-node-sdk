@@ -147,17 +147,29 @@ describe('ManagedDatabasesService: ClickHouse and Kafka', () => {
         username: 'admin',
         password: 'x',
         uri: 'k1.example:9093',
-        endpoints: [{ name: 'bootstrap', role: 'bootstrap', protocol: 'kafka', host: 'k1.example', port: 9093, tls: true }],
+        endpoints: [
+          { name: 'bootstrap', role: 'bootstrap', protocol: 'kafka', host: 'k1.example', port: 9093, tls: true },
+          { name: 'schema-registry', role: 'schema_registry', protocol: 'https', host: 'k1.example', port: 8081, tls: true },
+        ],
         connection_options: { security_protocol: 'SASL_SSL' },
       },
-      [{ engine: 'kafka', model: 'leaderless', node_counts: [1, 3], features: { topics: true, user_levels: null } }],
+      [
+        {
+          engine: 'kafka',
+          model: 'leaderless',
+          node_counts: [1, 3],
+          features: { topics: true, user_levels: null, schema_registry: true },
+        },
+      ],
     );
     const md = client().managedDatabases;
     const creds = await md.getCredentials('m1');
     expect(creds.endpoints?.[0].role).toBe('bootstrap');
     expect(creds.connection_options?.security_protocol).toBe('SASL_SSL');
+    expect(creds.schema_registry_url).toBe('https://k1.example:8081');
     const engines = await md.listEngines();
     expect(engines[0].features.user_levels).toBeNull();
+    expect(engines[0].features.schema_registry).toBe(true);
     expect(engines[0].node_counts).toEqual([1, 3]);
   });
 
