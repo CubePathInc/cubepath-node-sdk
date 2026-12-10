@@ -3552,6 +3552,23 @@ export interface SpotEventInterruption {
   completed_at: string | null;
 }
 
+/** The interruption of a `vps.spot.interruption_notice` event: still open, never completed. */
+export type SpotNoticeInterruption = Omit<SpotEventInterruption, 'state' | 'completed_at'> & {
+  state: 'notified';
+  completed_at: null;
+};
+
+/** The interruption of a `vps.spot.interrupted` event: closed by the platform or by the customer. */
+export type SpotInterruptedInterruption = Omit<SpotEventInterruption, 'state' | 'completed_at'> & {
+  state: 'completed' | 'completed_by_customer';
+  completed_at: string;
+};
+
+/** The interruption of a `vps.spot.interruption_cancelled` event. */
+export type SpotCancelledInterruption = Omit<SpotEventInterruption, 'state'> & {
+  state: 'cancelled';
+};
+
 interface SpotEventBase<T extends SpotEventType, D> {
   id: string;
   type: T;
@@ -3564,7 +3581,7 @@ interface SpotEventBase<T extends SpotEventType, D> {
  * with verifyStorageEventSignature (same scheme as the Object Storage events) before parsing it.
  */
 export type SpotEvent =
-  | SpotEventBase<'vps.spot.interruption_notice', { interruption: SpotEventInterruption }>
-  | SpotEventBase<'vps.spot.interrupted', { interruption: SpotEventInterruption }>
-  | SpotEventBase<'vps.spot.interruption_cancelled', { interruption: SpotEventInterruption }>
+  | SpotEventBase<'vps.spot.interruption_notice', { interruption: SpotNoticeInterruption }>
+  | SpotEventBase<'vps.spot.interrupted', { interruption: SpotInterruptedInterruption }>
+  | SpotEventBase<'vps.spot.interruption_cancelled', { interruption: SpotCancelledInterruption }>
   | SpotEventBase<'vps.spot.interruption_risk', { risk: { level: 'elevated'; since: string } }>;
