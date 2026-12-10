@@ -953,7 +953,14 @@ const ips = await client.ddosMitigation.listIPs();
 
 // Protection profile (levels 0-10, rate limits, geo / ASN / prefix list filtering)
 const profile = await client.ddosMitigation.getProfile('203.0.113.10');
-await client.ddosMitigation.updateProfile('203.0.113.10', { udp_validation_level: 2, country_mode: 1 });
+await client.ddosMitigation.updateProfile('203.0.113.10', { udp_validation_level: 1, udp_src_pps: 500, country_mode: 1 });
+// udp_validation_level: 0 off, 1 per-source UDP limit that acts only while the IP is under a UDP
+// attack (above udp_threshold_pps), 2 strict (also learns the usual sources and drops the first
+// packets of unknown ones under attack). Level 2 needs Always-On mitigation (the read-only
+// profile.udp_validation_level_2_allowed says whether it is accepted). Both levels need
+// udp_threshold_pps > 0. udp_src_pps is 100..65534 and not above udp_threshold_pps; 0 or empty =
+// udp_threshold_pps / 4 (minimum 100). Fields left out of an update keep their stored value.
+await client.ddosMitigation.updateProfile('203.0.113.10', { udp_validation_level: 2 }); // Always-On only
 await client.ddosMitigation.setProfileCountries('203.0.113.10', ['CN', 'RU']);
 await client.ddosMitigation.setProfileASNs('203.0.113.10', [64496]);
 const countries = await client.ddosMitigation.listCountries();
