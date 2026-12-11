@@ -219,6 +219,33 @@ describe('CDN metrics over GraphQL', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('gives null latencies when no attempt was answered, one decimal of share and a last_seen without milliseconds (C05)', async () => {
+    const none = { originRequests: 10, answered: 0, failed: 10, status5xx: 0, p50Ms: 0, p95Ms: 0, p99Ms: 0, totalP95Ms: 0 };
+    mockFetch(
+      { data: { cdnOriginSummary: { ...none, status2xx: 0, status3xx: 0, status4xx: 0, bytesRead: 0, edgeIncluded: false } } },
+      {
+        data: {
+          cdnOriginServers: [
+            { ...none, server: 'a', originRequests: 1, status4xx: 0, bytesRead: 0, lastSeenMs: 0 },
+            { ...none, server: 'b', originRequests: 2, answered: 2, p50Ms: 12.345, p95Ms: 20, totalP95Ms: 30, status4xx: 0, bytesRead: 0, lastSeenMs: 1796117990123 },
+          ],
+        },
+      },
+      { data: { cdnOriginSeries: [{ ts: 1796117990, originRequests: 5, answered: 0, failed: 5, status5xx: 0, p50Ms: 0, p95Ms: 0, p99Ms: 0 }] } },
+    );
+    const cdn = client().cdn;
+    const origin: any = await cdn.getMetrics('z1', 'origin');
+    expect(origin.response_time_p50_ms).toBeNull();
+    expect(origin.response_time_p95_ms).toBeNull();
+    expect(origin.response_time_p99_ms).toBeNull();
+    expect(origin.total_time_p95_ms).toBeNull();
+    const servers: any = await cdn.getMetrics('z1', 'origin-servers');
+    expect(servers.data[0]).toMatchObject({ share_pct: 33.3, response_time_p50_ms: null, total_time_p95_ms: null, last_seen: null });
+    expect(servers.data[1]).toMatchObject({ share_pct: 66.7, response_time_p50_ms: 12.35, last_seen: '2026-12-01T09:39:50Z' });
+    const series: any = await cdn.getMetrics('z1', 'origin-timeseries');
+    expect(series.data[0].response_time_p50_ms).toBeNull();
+  });
+
   it('keeps a stale cache series sorted and sums hits and misses of the same bucket', async () => {
     mockFetch({
       data: {

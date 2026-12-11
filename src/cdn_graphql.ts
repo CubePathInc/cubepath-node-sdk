@@ -67,6 +67,13 @@ const countryName = (() => {
   };
 })();
 
+/** A time in ms; null when no attempt got an answer (0 ms would be a lie), as the REST route gave it. */
+const ms = (value: number, answered: number): number | null => (answered ? round(value, 2) : null);
+
+/** `2026-12-01T09:39:50Z`: the last time a server was seen, null when never (0 ms), as the REST route gave it. */
+const lastSeen = (lastSeenMs: number | null | undefined): string | null =>
+  lastSeenMs ? new Date(lastSeenMs).toISOString().replace(/\.\d{3}Z$/, 'Z') : null;
+
 const percentiles = (p: Row): Row => {
   const empty = !p.samples;
   return {
@@ -352,10 +359,10 @@ const SPECS: Record<string, MetricSpec> = {
         status_5xx: d.status5xx,
         error_rate: percent(d.failed + d.status5xx, d.originRequests, 2),
         bytes_from_origin: d.bytesRead,
-        response_time_p50_ms: d.p50Ms,
-        response_time_p95_ms: d.p95Ms,
-        response_time_p99_ms: d.p99Ms,
-        total_time_p95_ms: d.totalP95Ms,
+        response_time_p50_ms: ms(d.p50Ms, d.answered),
+        response_time_p95_ms: ms(d.p95Ms, d.answered),
+        response_time_p99_ms: ms(d.p99Ms, d.answered),
+        total_time_p95_ms: ms(d.totalP95Ms, d.answered),
         edge_requests: edge ? d.edgeRequests : null,
         edge_bytes_sent: edge ? d.edgeBytes : null,
         offload_requests_pct: edge && d.edgeRequests > 0 ? round(Math.max(0, 100 - (d.originRequests * 100) / d.edgeRequests), 1) : null,
@@ -387,16 +394,16 @@ const SPECS: Record<string, MetricSpec> = {
           health_detail: null,
           health_changed_at: null,
           origin_requests: r.originRequests,
-          share_pct: percent(r.originRequests, total, 2),
+          share_pct: percent(r.originRequests, total, 1),
           failed: r.failed,
           status_4xx: r.status4xx,
           status_5xx: r.status5xx,
           error_rate: percent(r.failed + r.status5xx, r.originRequests, 2),
           bytes_from_origin: r.bytesRead,
-          response_time_p50_ms: r.p50Ms,
-          response_time_p95_ms: r.p95Ms,
-          total_time_p95_ms: r.totalP95Ms,
-          last_seen: r.lastSeenMs == null ? null : new Date(r.lastSeenMs).toISOString(),
+          response_time_p50_ms: ms(r.p50Ms, r.answered),
+          response_time_p95_ms: ms(r.p95Ms, r.answered),
+          total_time_p95_ms: ms(r.totalP95Ms, r.answered),
+          last_seen: lastSeen(r.lastSeenMs),
         })),
       };
     },
@@ -414,9 +421,9 @@ const SPECS: Record<string, MetricSpec> = {
         origin_requests: r.originRequests,
         failed: r.failed,
         status_5xx: r.status5xx,
-        response_time_p50_ms: r.p50Ms,
-        response_time_p95_ms: r.p95Ms,
-        response_time_p99_ms: r.p99Ms,
+        response_time_p50_ms: ms(r.p50Ms, r.answered),
+        response_time_p95_ms: ms(r.p95Ms, r.answered),
+        response_time_p99_ms: ms(r.p99Ms, r.answered),
       })),
     }),
   },
