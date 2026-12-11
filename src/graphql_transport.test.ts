@@ -350,6 +350,27 @@ describe('security, DDoS, Kubernetes and Object Storage over GraphQL', () => {
     await expect(k.getMetrics('gone')).rejects.toMatchObject({ statusCode: 404 });
   });
 
+  it('asks for all the series of the node VPS and prefixes each with vps_ (C14)', async () => {
+    const names = ['cpu_usage', 'disk_read_usage', 'disk_write_usage', 'network_receive_usage', 'network_transmit_usage', 'memory_usage'];
+    const calls = mockFetch({
+      data: {
+        kubernetesCluster: {
+          nodes: [
+            {
+              name: 'a',
+              allocatable: { cpuM: 1000 },
+              metrics: { start: 1, end: 2, step: 3, series: [] },
+              vps: { metrics: { series: names.map((name) => ({ name, unit: 'RATIO', points: [{ ts: 1, value: 0.5 }] })) } },
+            },
+          ],
+        },
+      },
+    });
+    const m = await client().kubernetes.getNodeMetrics('k1', 'a');
+    expect(calls[0].body.query).not.toMatch(/CPU_USAGE|metrics:\s*\[/);
+    expect(Object.keys(m.metrics).sort()).toEqual(names.map((n) => `vps_${n}`).sort());
+  });
+
   it('pages the deliveries with next_before and names the buckets once per page', async () => {
     const delivery = (ts: number) => ({
       tsMs: ts, eventId: 'e', deliveryId: 'd', eventType: 't', bucketUuid: 'b1', ruleUuid: 'r', objectKey: 'k',

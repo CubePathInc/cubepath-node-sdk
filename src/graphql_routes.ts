@@ -368,7 +368,7 @@ export async function kubernetesNodeMetrics(
       name
       allocatable { cpuM }
       metrics(range: $range) { start end step ${SERIES} }
-      vps { metrics(range: $range, metrics: [CPU_USAGE]) { ${SERIES} } }
+      vps { metrics(range: $range) { ${SERIES} } }
     }
   }
 }`,
