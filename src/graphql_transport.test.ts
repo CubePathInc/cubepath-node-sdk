@@ -271,6 +271,34 @@ describe('CDN metrics over GraphQL', () => {
 describe('security, DDoS, Kubernetes and Object Storage over GraphQL', () => {
   afterEach(() => jest.restoreAllMocks());
 
+  it('sends the four matcher names of a rule uuid in the timeline filter too (C12, SEC-F11-02)', async () => {
+    const calls = mockFetch({ data: { cdnSecurityTimeline: [] } });
+    await client().cdn.securityTimeline('z1', { minutes: 60, rule_uuid: 'AABBCCDD-1111-2222-3333-444455556666' });
+    expect(calls[0].body.variables.filter.ruleNames).toEqual([
+      'raabbccdd',
+      'raabbccdd111122223333444455556666',
+      'raabbccdd_blk',
+      'raabbccdd111122223333444455556666_blk',
+    ]);
+  });
+
+  it('names the rows by rule with the rules of the zone and by reason with the label table (C12)', async () => {
+    const row = (key: string) => ({ key, label: key, events: 1, blocked: 1, challenged: 0, monitored: 0, rateLimited: 0 });
+    const calls = mockFetch(
+      { data: { cdnSecurityTop: [row('r11112222'), row('r33334444aaaabbbbccccddddeeeeffff_blk'), row('r99990000'), row('system')] } },
+      [{ uuid: '11112222-0000-4000-8000-000000000001', name: 'Block bots' }],
+      [{ uuid: '33334444-aaaa-bbbb-cccc-ddddeeeeffff', name: 'WAF custom' }, { uuid: '99990000-0000-4000-8000-000000000001', name: 'A' }, { uuid: '99990000-0000-4000-8000-000000000002', name: 'B' }],
+      { data: { cdnSecurityTop: [row('rep_firehol'), row('blocked_ip')] } },
+    );
+    const cdn = client().cdn;
+    const byRule = await cdn.securityAnalytics('z1', 'rule');
+    expect(byRule.data.map((r) => r.label)).toEqual(['Block bots', 'WAF custom', 'r99990000', 'system']);
+    expect(calls.slice(1, 3).map((c) => c.url)).toEqual(['https://api.test/cdn/zones/z1/rules', 'https://api.test/cdn/zones/z1/waf-rules']);
+    const byReason = await cdn.securityAnalytics('z1', 'reason');
+    expect(byReason.data.map((r) => r.label)).toEqual(['Listed by FireHOL level1', 'blocked_ip']);
+    expect(calls).toHaveLength(4);
+  });
+
   it('widens the security timeline bucket for a long window and maps the filters', async () => {
     const calls = mockFetch({ data: { cdnSecurityTimeline: [] } });
     await client().cdn.securityTimeline('z1', { minutes: 43200, action: 'blocked', reason: 'rate_limit' });

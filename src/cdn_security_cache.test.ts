@@ -54,20 +54,29 @@ describe('CDN cache limits, bot protection and security', () => {
   it('ranks security events and returns the timeline over GraphQL', async () => {
     const calls = mockFetch(
       { data: { cdnSecurityTop: [{ key: 'k', label: 'l', events: 10, blocked: 4, challenged: 3, monitored: 2, rateLimited: 1 }] } },
+      [],
+      [],
       { data: { cdnSecurityTimeline: [] } },
     );
-    const r = await client().cdn.securityAnalytics('z1', 'rule', { minutes: 60, rule_uuid: 'r1' });
+    const r = await client().cdn.securityAnalytics('z1', 'rule', { minutes: 60, rule_uuid: '1A2B3C4D-0000-4000-8000-0123456789AB' });
     expect(calls[0]).toMatchObject({ url: 'https://api.test/graphql', method: 'POST' });
     expect(calls[0].body.variables).toEqual({
       zoneUuid: 'z1',
       minutes: 60,
       by: 'RULE',
       limit: 20,
-      filter: { ruleNames: ['r1'] },
+      filter: {
+        ruleNames: [
+          'r1a2b3c4d',
+          'r1a2b3c4d0000400080000123456789ab',
+          'r1a2b3c4d_blk',
+          'r1a2b3c4d0000400080000123456789ab_blk',
+        ],
+      },
     });
     expect(r.data[0].monitored).toBe(2);
     const t = await client().cdn.securityTimeline('z1');
-    expect(calls[1].body.variables).toEqual({ zoneUuid: 'z1', minutes: 60, bucketSeconds: 300 });
+    expect(calls[3].body.variables).toEqual({ zoneUuid: 'z1', minutes: 60, bucketSeconds: 300 });
     expect(t).toEqual([]);
   });
 

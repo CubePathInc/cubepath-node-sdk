@@ -37,13 +37,52 @@ type Row = Record<string, any>;
 
 const MAX_SECURITY_BUCKETS = 1500;
 
+/** The readable labels of the block reasons of the edge that have one (REASON_LABELS of the REST route). */
+const SECURITY_REASON_LABELS: Record<string, string> = {
+  rep_firehol: 'Listed by FireHOL level1',
+  bot_js_score: 'Browser signals scored low',
+  bot_ja4_mismatch: 'Browser fingerprint does not match its User-Agent',
+  bot_no_score: 'No browser signals after several pages',
+};
+
+const MATCHER_RE = /^r([0-9a-f]{8}|[0-9a-f]{32})(_blk)?$/;
+
+/** The four names the edge can give a rule: the short and the long base, each with and without `_blk`. */
+export function ruleMatcherNames(ruleUUID: string): string[] {
+  const clean = ruleUUID.replace(/-/g, '').toLowerCase();
+  const bases = [`r${clean.slice(0, 8)}`, `r${clean}`];
+  return [...bases, ...bases.map((b) => `${b}_blk`)];
+}
+
+/** Resolves the matcher of an event to the name of the rule the zone has now ('' when it is not one of them). */
+function ruleLabeler(rules: Array<{ uuid: string; name: string }>): (key: string) => string {
+  const byFull = new Map<string, string>();
+  const byShort = new Map<string, string[]>();
+  const seen = new Set<string>();
+  for (const r of rules) {
+    if (seen.has(r.uuid)) continue;
+    seen.add(r.uuid);
+    const clean = r.uuid.replace(/-/g, '').toLowerCase();
+    byFull.set(clean, r.name);
+    byShort.set(clean.slice(0, 8), [...(byShort.get(clean.slice(0, 8)) ?? []), r.name]);
+  }
+  return (key) => {
+    const m = MATCHER_RE.exec(key);
+    if (!m) return '';
+    if (m[1].length === 32) return byFull.get(m[1]) ?? '';
+    // Two rules that share the prefix are told apart by the long name; the short one is not a guess.
+    const names = byShort.get(m[1]) ?? [];
+    return names.length === 1 ? names[0] : '';
+  };
+}
+
 /** The REST filters of the security analytics as a CdnSecurityTopFilter. */
 function securityFilter(params?: CDNSecurityAnalyticsParams | CDNSecurityTimelineParams): Row | undefined {
   if (!params) return undefined;
   const filter: Row = {};
   if (params.action) filter.actions = [params.action];
   if (params.reason) filter.reason = params.reason;
-  if (params.rule_uuid) filter.ruleNames = [params.rule_uuid];
+  if (params.rule_uuid) filter.ruleNames = ruleMatcherNames(params.rule_uuid);
   return Object.keys(filter).length ? filter : undefined;
 }
 
@@ -70,13 +109,27 @@ export async function cdnSecurityAnalytics(
 }`,
     defined({ zoneUuid: zoneUUID, minutes, by: by.toUpperCase(), limit: params?.limit || 20, filter }),
   );
+  // The ranking by rule shows the name of the rule of the zone, the one by reason a readable label.
+  let ruleName: (key: string) => string = () => '';
+  if (by === 'rule' && data.cdnSecurityTop.length) {
+    const [rules, waf] = await Promise.all([
+      http.get<Array<{ uuid: string; name: string }>>(`/cdn/zones/${zoneUUID}/rules`),
+      http.get<Array<{ uuid: string; name: string }>>(`/cdn/zones/${zoneUUID}/waf-rules`),
+    ]);
+    ruleName = ruleLabeler([...(rules ?? []), ...(waf ?? [])]);
+  }
+  const label = (r: Row): string => {
+    if (by === 'rule') return ruleName(r.key) || r.label;
+    if (by === 'reason') return SECURITY_REASON_LABELS[r.key] ?? r.label;
+    return r.label;
+  };
   return {
     zone_uuid: zoneUUID,
     period_minutes: minutes,
     by,
     data: data.cdnSecurityTop.map((r) => ({
       key: r.key,
-      label: r.label,
+      label: label(r),
       events: r.events,
       blocked: r.blocked,
       challenged: r.challenged,
