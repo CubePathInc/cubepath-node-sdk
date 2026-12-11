@@ -174,8 +174,36 @@ describe('CDN metrics over GraphQL', () => {
     await cdn.getMetrics('z1', 'bandwidth', { group_by: 'region' });
     expect(calls[0].body.query).toContain('cdnBandwidthByRegion');
     await expect(cdn.getMetrics('z1', 'bandwidth', { group_by: 'pop' })).rejects.toMatchObject({ statusCode: 400 });
-    await expect(cdn.getMetrics('z1', 'waf' as any)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(cdn.getMetrics('z1', 'nope' as any)).rejects.toMatchObject({ statusCode: 400 });
     expect(calls).toHaveLength(1);
+  });
+
+  it('serves waf and waf/events from the cdnWaf fields, as the PHP SDK does (F11-R-05)', async () => {
+    const summary = { evaluated: 950000, flagged: 630, wouldBlock: 210, blocked: 45, skipped: 2000, ruleset: 'managed@2026.11', notes: ['log mode'] };
+    const event = {
+      timestampMs: 1796118072345, host: 'www.shop.example', method: 'GET', path: '/search', status: 200, country: 'US', asn: 64497,
+      clientIp: null, score: 8, wouldBlock: true, ruleIds: ['942100'], ruleset: 'managed@2026.11', requestId: 'r1', pop: 'AMS',
+    };
+    const calls = mockFetch(
+      {
+        data: {
+          summary,
+          rules: [{ ruleId: '942100', category: 'sqli', description: 'SQL injection', hits: 410 }],
+          paths: [{ path: '/search', hits: 380 }],
+          countries: [{ country: 'US', hits: 300 }],
+        },
+      },
+      { data: { cdnWafEvents: [event] } },
+    );
+    const cdn = client().cdn;
+    const waf = await cdn.getMetrics('z1', 'waf', { minutes: 30 });
+    expect(Object.keys(waf)).toEqual(['ruleset', 'period_minutes', 'evaluated', 'flagged', 'would_block', 'blocked', 'skipped', 'top_rules', 'top_paths', 'top_countries', 'notes']);
+    expect(waf).toMatchObject({ ruleset: 'managed@2026.11', top_rules: [{ rule_id: '942100', category: 'sqli' }], top_countries: [{ country: 'US', hits: 300 }] });
+    expect(calls[0].body.variables).toEqual({ zoneUuid: 'z1', minutes: 30 });
+    const events: any = await cdn.getMetrics('z1', 'waf/events', { minutes: 30, limit: 2 });
+    expect(events.events[0]).toMatchObject({ timestamp: '2026-12-01T09:41:12.345Z', client_ip: null, rule_ids: ['942100'], pop: 'AMS' });
+    expect(events.visitor_data_visible).toBe(false);
+    expect(calls[1].body.variables).toEqual({ zoneUuid: 'z1', minutes: 30, limit: 2, minScore: 0 });
   });
 
   it('gives null percentiles for no samples and falls back to AS<n> for an unnamed ASN', async () => {

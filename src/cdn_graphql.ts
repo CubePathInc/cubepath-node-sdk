@@ -1,7 +1,7 @@
 import { CubePathError } from './errors';
 import { HttpClient } from './client';
 import { CDNMetricsParams } from './types';
-import { defined, isoSeconds, round, snakeKey, sqlSeconds } from './graphql_shape';
+import { defined, isoMillis, isoSeconds, round, snakeKey, sqlSeconds } from './graphql_shape';
 
 /**
  * CDN analytics over the public GraphQL API. Each metric of GET /cdn/zones/{zone}/metrics/{type}
@@ -514,6 +514,69 @@ export function metricRequest(
   return { spec, query, variables, ctx };
 }
 
+const WAF_QUERY = `query CdnMetricsWaf($zoneUuid: ID!, $minutes: Int!) {
+  summary: cdnWafSummary(zoneUuid: $zoneUuid, minutes: $minutes) { evaluated flagged wouldBlock blocked skipped ruleset notes }
+  rules: cdnWafRules(zoneUuid: $zoneUuid, minutes: $minutes, limit: 20) { ruleId category description hits }
+  paths: cdnWafPaths(zoneUuid: $zoneUuid, minutes: $minutes, limit: 20) { path hits }
+  countries: cdnWafCountries(zoneUuid: $zoneUuid, minutes: $minutes, limit: 20) { country hits }
+}`;
+
+const WAF_EVENTS_QUERY = `query CdnMetricsWafEvents($zoneUuid: ID!, $minutes: Int!, $limit: Int!, $minScore: Int!) {
+  cdnWafEvents(zoneUuid: $zoneUuid, minutes: $minutes, limit: $limit, minScore: $minScore) {
+    timestampMs host method path status country asn clientIp score wouldBlock ruleIds ruleset requestId pop
+  }
+}`;
+
+/** metrics/waf: the summary and the top rules, paths and countries, from four fields in one request. */
+async function wafMetrics(http: HttpClient, zoneUUID: string, params?: CDNMetricsParams): Promise<Record<string, unknown>> {
+  const minutes = params?.minutes || 60;
+  const data = await http.graphql<Row>(WAF_QUERY, { zoneUuid: zoneUUID, minutes });
+  const s = data.summary;
+  return {
+    ruleset: s.ruleset !== '' ? s.ruleset : null,
+    period_minutes: minutes,
+    evaluated: s.evaluated,
+    flagged: s.flagged,
+    would_block: s.wouldBlock,
+    blocked: s.blocked,
+    skipped: s.skipped,
+    top_rules: (data.rules ?? []).map((r: Row) => ({ rule_id: r.ruleId, category: r.category, description: r.description, hits: r.hits })),
+    top_paths: (data.paths ?? []).map((r: Row) => ({ path: r.path, hits: r.hits })),
+    top_countries: (data.countries ?? []).map((r: Row) => ({ country: r.country, hits: r.hits })),
+    notes: s.notes,
+  };
+}
+
+/** metrics/waf/events: the flagged requests; visitor_data_visible is false when the IPs came back null. */
+async function wafEvents(http: HttpClient, zoneUUID: string, params?: CDNMetricsParams): Promise<Record<string, unknown>> {
+  const data = await http.graphql<Row>(WAF_EVENTS_QUERY, {
+    zoneUuid: zoneUUID,
+    minutes: params?.minutes || 60,
+    limit: params?.limit || 50,
+    minScore: params?.min_score || 0,
+  });
+  const events: Row[] = data.cdnWafEvents ?? [];
+  return {
+    events: events.map((e) => ({
+      timestamp: isoMillis(Number(e.timestampMs)),
+      score: e.score,
+      would_block: e.wouldBlock,
+      rule_ids: e.ruleIds,
+      ruleset: e.ruleset,
+      host: e.host,
+      method: e.method,
+      path: e.path,
+      status: e.status,
+      country: e.country,
+      asn: e.asn,
+      client_ip: e.clientIp,
+      request_id: e.requestId,
+      pop: e.pop,
+    })),
+    visitor_data_visible: events.length === 0 || events.some((e) => e.clientIp !== null),
+  };
+}
+
 /** GET /cdn/zones/{zone}/metrics/{type} over GraphQL: the same object, built from the field. */
 export async function cdnMetrics(
   http: HttpClient,
@@ -521,6 +584,8 @@ export async function cdnMetrics(
   type: string,
   params?: CDNMetricsParams & { compare?: 'previous_period' },
 ): Promise<Record<string, unknown>> {
+  if (type === 'waf') return wafMetrics(http, zoneUUID, params);
+  if (type === 'waf/events') return wafEvents(http, zoneUUID, params);
   const { spec, query, variables, ctx } = metricRequest(type, zoneUUID, params);
   const data = await http.graphql<Row>(query, variables);
   const head: Row = {};

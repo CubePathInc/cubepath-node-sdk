@@ -1207,6 +1207,8 @@ export interface CDNMetricsParams {
   interval_seconds?: number;
   group_by?: string;
   limit?: number;
+  /** Lowest score of the events returned (`waf/events` only). */
+  min_score?: number;
   /** Filters (not every metric accepts the dimension it breaks down). CSV of ISO codes. */
   country?: string;
   /** CSV of AS numbers. */
@@ -1400,6 +1402,8 @@ export type CDNMetricType =
   | 'pops'
   | 'file-extensions'
   | 'top-ja4'
+  | 'waf'
+  | 'waf/events'
   | 'top-ips'
   | 'top-referers'
   | 'top-cached-urls'
