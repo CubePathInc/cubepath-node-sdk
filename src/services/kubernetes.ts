@@ -1,4 +1,5 @@
 import { HttpClient } from '../client';
+import { kubernetesMetrics, kubernetesNodeMetrics } from '../graphql_routes';
 import {
   KubernetesVersion,
   KubernetesPlan,
@@ -140,8 +141,7 @@ export class KubernetesService {
 
   /** Cluster health series: nodes_ready, nodes_total, pods_pending, pods_failed, api_latency_ms. */
   async getMetrics(clusterUUID: string, timeRange?: KubernetesMetricsTimeRange): Promise<KubernetesMetrics> {
-    const query = timeRange ? { time_range: timeRange } : undefined;
-    return this.http.get<KubernetesMetrics>(`/kubernetes/${clusterUUID}/metrics`, query);
+    return kubernetesMetrics(this.http, clusterUUID, timeRange);
   }
 
   /** Series of one node, by its Kubernetes node name. */
@@ -150,7 +150,6 @@ export class KubernetesService {
     nodeName: string,
     timeRange?: KubernetesMetricsTimeRange,
   ): Promise<KubernetesMetrics> {
-    const query = timeRange ? { time_range: timeRange } : undefined;
-    return this.http.get<KubernetesMetrics>(`/kubernetes/${clusterUUID}/nodes/${nodeName}/metrics`, query);
+    return kubernetesNodeMetrics(this.http, clusterUUID, nodeName, timeRange);
   }
 }

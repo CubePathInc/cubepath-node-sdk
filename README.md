@@ -50,6 +50,24 @@ const client = new CubePath({
 
 The client automatically retries on `429` (rate limited) and `5xx` (server error) responses with exponential backoff and jitter.
 
+Every request, REST and GraphQL, carries the `Authorization: Bearer` token, the `User-Agent` and an `X-CubePath-Client: cubepath-node-sdk/<version>` header (the header stays when you set your own `userAgent`).
+
+## GraphQL
+
+Reads of analytics and metrics go through `POST /graphql` with the same client, token, headers and retries. The methods keep their names, parameters and return values; only the transport changed:
+
+| Method | GraphQL field |
+|--------|---------------|
+| `cdn.getMetrics(zone, type, params)` and `cdn.topJa4` | `cdnSummary`, `cdnRequests`, `cdnBandwidth`, `cdnBandwidthByRegion`, `cdnCache`, `cdnStatusCodes`, `cdnStatusSeries`, `cdnTop*`, `cdnBlocked`, `cdnPops`, `cdnFileExtensions`, `cdnLatency`, `cdnLatencySeries`, `cdnOrigin*` |
+| `cdn.securityAnalytics`, `cdn.securityTimeline` | `cdnSecurityTop`, `cdnSecurityTimeline` |
+| `ddosMitigation.traffic.capture`, `.stats` | `ddosTrafficCapture`, `ddosTrafficStats` |
+| `kubernetes.getMetrics`, `.getNodeMetrics` | `kubernetesCluster { metrics, nodes { metrics } }` |
+| `objectStorage.listEventDeliveries`, `.getUsage` | `objectStorageEventDeliveries`, `objectStorageUsage` |
+
+A GraphQL error is thrown as a `CubePathError` with the status the REST route used: `BAD_USER_INPUT` 400, `UNAUTHENTICATED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `RATE_LIMITED` 429 (retried like a 429; `retryAfter` in seconds), `METRICS_UNAVAILABLE` 503, `INTERNAL_ERROR` 500. `err.code` and `err.reason` carry `extensions.code` and `extensions.reason`. There is no fallback to the REST routes.
+
+What the REST answers had and GraphQL does not give back, so the SDK leaves it out: `domain` (you know the zone), `from`/`to` of the metric series (you know the window you asked for; `summary` still has them), `retention_days` and `visitor_data_visible` of `securityAnalytics`, and the `origin_uuid`, `origin_name`, `enabled`, `is_backup`, `priority`, `weight` and `health_*` fields of `origin-servers`, which are `null` (read the origins with `cdn.listOrigins`). `getMetrics` takes the metric types of the `CDNMetricType` union; `waf` and `waf/events` are not in it. `ddosMitigation.traffic.capture` accepts up to 20000 rows (`limit`), `listEventDeliveries` resolves `bucket_name` with one `listBuckets` call per page, and `getMetrics(zone, 'summary', { compare: 'previous_period' })` adds `previous` and `delta`.
+
 ## Services
 
 ### Projects

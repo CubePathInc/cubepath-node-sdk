@@ -39,8 +39,6 @@ describe('Object Storage event notifications', () => {
     await os.updateEventDestination('d1', { enabled: false });
     await os.rotateEventDestinationSecret('d1');
     await os.testEventDestination('d1');
-    const page = await os.listEventDeliveries('d1', { status: 'failed', limit: 10, before: 1790964001250 });
-    expect(page).toHaveProperty('deliveries');
     await os.deleteEventDestination('d1');
     await os.listEventRules('b1');
     await os.createEventRule('b1', { name: 'r', destination_uuid: 'd1', events: ['object.created'], prefix: 'in/' });
@@ -53,7 +51,6 @@ describe('Object Storage event notifications', () => {
       'PATCH /object-storage/event-destinations/d1',
       'POST /object-storage/event-destinations/d1/rotate-secret',
       'POST /object-storage/event-destinations/d1/test',
-      'GET /object-storage/event-destinations/d1/deliveries?status=failed&limit=10&before=1790964001250',
       'DELETE /object-storage/event-destinations/d1',
       'GET /object-storage/buckets/b1/event-rules',
       'POST /object-storage/buckets/b1/event-rules',
@@ -61,7 +58,7 @@ describe('Object Storage event notifications', () => {
       'DELETE /object-storage/buckets/b1/event-rules/r1',
     ]);
     expect(calls[0].body).toEqual({ name: 'hook', type: 'webhook', url: 'https://example.com/h' });
-    expect(calls[9].body).toEqual({ name: 'r', destination_uuid: 'd1', events: ['object.created'], prefix: 'in/' });
+    expect(calls[8].body).toEqual({ name: 'r', destination_uuid: 'd1', events: ['object.created'], prefix: 'in/' });
   });
 
   it('verifies signatures with the fixed vectors', () => {

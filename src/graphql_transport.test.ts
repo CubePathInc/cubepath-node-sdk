@@ -1,0 +1,289 @@
+import { CubePath, CubePathError } from './index';
+
+type Call = { url: string; method: string; headers: Record<string, string>; body?: any };
+
+function mockFetch(...responses: Array<unknown | { status: number; body: unknown; headers?: Record<string, string> }>): Call[] {
+  const calls: Call[] = [];
+  let i = 0;
+  global.fetch = jest.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({
+      url: String(url),
+      method: init?.method ?? 'GET',
+      headers: (init?.headers ?? {}) as Record<string, string>,
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+    });
+    const r: any = responses.length ? responses[Math.min(i++, responses.length - 1)] : {};
+    if (r && typeof r === 'object' && 'status' in r && 'body' in r) {
+      return new Response(JSON.stringify(r.body), { status: r.status, headers: r.headers });
+    }
+    return new Response(JSON.stringify(r), { status: 200 });
+  }) as unknown as typeof fetch;
+  return calls;
+}
+
+const client = (opts: Partial<ConstructorParameters<typeof CubePath>[0]> = {}) =>
+  new CubePath({ apiKey: 'tok', baseURL: 'https://api.test', rateLimit: 1000, maxRetries: 0, ...opts });
+
+const gqlError = (code: string, extensions: Record<string, unknown> = {}, message = 'boom') => ({
+  errors: [{ message, extensions: { code, ...extensions } }],
+  data: null,
+});
+
+describe('GraphQL transport', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('sends X-CubePath-Client and the user agent on REST and GraphQL requests', async () => {
+    const calls = mockFetch({ data: { cdnRequests: [] } }, []);
+    const c = client();
+    await c.cdn.getMetrics('z1', 'requests');
+    await c.cdn.listZones();
+    for (const call of calls) {
+      expect(call.headers['X-CubePath-Client']).toMatch(/^cubepath-node-sdk\/\d+\.\d+\.\d+$/);
+      expect(call.headers['User-Agent']).toMatch(/^cubepath-node-sdk\//);
+      expect(call.headers['Authorization']).toBe('Bearer tok');
+    }
+    expect(calls.map((x) => `${x.method} ${x.url}`)).toEqual(['POST https://api.test/graphql', 'GET https://api.test/cdn/zones']);
+  });
+
+  it('keeps the client header when the caller sets its own user agent', async () => {
+    const calls = mockFetch({ data: { cdnRequests: [] } });
+    await client({ userAgent: 'my-app/1.0' }).cdn.getMetrics('z1', 'requests');
+    expect(calls[0].headers['User-Agent']).toBe('my-app/1.0');
+    expect(calls[0].headers['X-CubePath-Client']).toMatch(/^cubepath-node-sdk\//);
+  });
+
+  it.each([
+    ['BAD_USER_INPUT', 400, CubePathError.isBadRequest],
+    ['NOT_FOUND', 404, CubePathError.isNotFound],
+    ['FORBIDDEN', 403, (e: unknown) => e instanceof CubePathError && e.statusCode === 403],
+    ['UNAUTHENTICATED', 401, (e: unknown) => e instanceof CubePathError && e.statusCode === 401],
+    ['METRICS_UNAVAILABLE', 503, CubePathError.isServerError],
+    ['INTERNAL_ERROR', 500, CubePathError.isServerError],
+  ])('maps %s to the status %i the REST route answered', async (code, status, is) => {
+    mockFetch(gqlError(code as string, { reason: 'range', maxMinutes: 360 }, 'no way'));
+    const err = await client().cdn.getMetrics('z1', 'top-ips').catch((e) => e);
+    expect(err).toBeInstanceOf(CubePathError);
+    expect(err.statusCode).toBe(status);
+    expect((is as (e: unknown) => boolean)(err)).toBe(true);
+    expect(err.detail).toBe('no way');
+    expect(err.code).toBe(code);
+    expect(err.reason).toBe('range');
+  });
+
+  it('maps RATE_LIMITED to 429 with retryAfter in seconds', async () => {
+    mockFetch(gqlError('RATE_LIMITED', { reason: 'budget', retryAfterMs: 61_500 }));
+    const err = await client().cdn.getMetrics('z1', 'requests').catch((e) => e);
+    expect(CubePathError.isRateLimited(err)).toBe(true);
+    expect(err.retryAfter).toBe(62);
+    expect(err.reason).toBe('budget');
+  });
+
+  it('retries a short RATE_LIMITED answer like a 429', async () => {
+    const calls = mockFetch(gqlError('RATE_LIMITED', { reason: 'busy', retryAfterMs: 5 }), { data: { cdnRequests: [] } });
+    const out = await client({ maxRetries: 2 }).cdn.getMetrics('z1', 'requests');
+    expect(calls).toHaveLength(2);
+    expect(out).toMatchObject({ zone_uuid: 'z1', data: [] });
+  });
+
+  it('throws a long RATE_LIMITED wait to the caller instead of sleeping', async () => {
+    const calls = mockFetch(gqlError('RATE_LIMITED', { reason: 'budget', retryAfterMs: 600_000 }));
+    const err = await client({ maxRetries: 3 }).cdn.getMetrics('z1', 'requests').catch((e) => e);
+    expect(calls).toHaveLength(1);
+    expect(err.retryAfter).toBe(600);
+  });
+
+  it('never falls back to the REST route when GraphQL fails', async () => {
+    const calls = mockFetch(gqlError('METRICS_UNAVAILABLE', { reason: 'unavailable' }));
+    await expect(client().cdn.getMetrics('z1', 'summary')).rejects.toBeInstanceOf(CubePathError);
+    expect(calls.map((c) => c.url)).toEqual(['https://api.test/graphql']);
+  });
+
+  it('reads the message of a GraphQL error body sent with an HTTP error status', async () => {
+    mockFetch({ status: 400, body: { errors: [{ message: 'bad document' }] } });
+    const err = await client().cdn.getMetrics('z1', 'requests').catch((e) => e);
+    expect(err.statusCode).toBe(400);
+    expect(err.message).toBe('bad document');
+  });
+});
+
+describe('CDN metrics over GraphQL', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('maps the REST filters to a CdnFilter', async () => {
+    const calls = mockFetch({ data: { cdnRequests: [] } });
+    await client().cdn.getMetrics('z1', 'requests', {
+      minutes: 30,
+      country: 'es, fr',
+      asn: '64496',
+      status_range: '5xx',
+      cache_status: 'miss',
+      device_type: 'bot',
+      path_prefix: '/api',
+    });
+    expect(calls[0].body.query).toContain('$filter: CdnFilter');
+    expect(calls[0].body.variables).toEqual({
+      zoneUuid: 'z1',
+      minutes: 30,
+      intervalSeconds: 60,
+      filter: {
+        countries: ['ES', 'FR'],
+        asns: [64496],
+        statusRange: { min: 500, max: 600 },
+        cacheStatus: 'MISS',
+        deviceType: 'BOT',
+        pathPrefix: '/api',
+      },
+    });
+  });
+
+  it('lets status win over status_range and drops the filters a route did not take', async () => {
+    const calls = mockFetch({ data: { cdnTopCountries: [] } }, { data: { cdnStatusCodes: {} } });
+    const cdn = client().cdn;
+    await cdn.getMetrics('z1', 'top-countries', { status: '404,410', status_range: '5xx', country: 'ES' });
+    expect(calls[0].body.variables.filter).toEqual({ statuses: [404, 410] });
+    await cdn.getMetrics('z1', 'status-codes', { status: '404', cache_status: 'HIT' });
+    expect(calls[1].body.variables.filter).toEqual({ cacheStatus: 'HIT' });
+  });
+
+  it('sends no filter variable when there is no filter, and none to the origin fields', async () => {
+    const calls = mockFetch({ data: { cdnOriginServers: [] } });
+    await client().cdn.getMetrics('z1', 'origin-servers', { country: 'ES' });
+    expect(calls[0].body.query).not.toContain('filter');
+    expect(calls[0].body.variables).toEqual({ zoneUuid: 'z1', minutes: 60, limit: 50 });
+  });
+
+  it('asks for the comparison only with compare and returns null previous and delta without it', async () => {
+    const summary = {
+      totalRequests: 1, totalBandwidth: 2, cacheHitRate: 3, errorRate: 4, cacheHits: 5, cacheMisses: 6, cacheHitBytes: 7,
+      cacheMissBytes: 8, cacheByteHitRate: 9, error4xxRate: 1, error5xxRate: 2, from: 1796117370, to: 1796119170,
+      previous: null, delta: null,
+    };
+    const calls = mockFetch({ data: { cdnSummary: summary } }, { data: { cdnSummary: summary } });
+    const cdn = client().cdn;
+    const plain = await cdn.getMetrics('z1', 'summary', { minutes: 30 });
+    expect(calls[0].body.query).not.toContain('previous');
+    expect(plain).toMatchObject({ previous: null, delta: null, from: '2026-12-01T09:29:30Z', to: '2026-12-01T09:59:30Z' });
+    const cmp = await cdn.getMetrics('z1', 'summary', { minutes: 30, compare: 'previous_period' });
+    expect(calls[1].body.variables.compare).toBe('PREVIOUS_PERIOD');
+    expect(cmp).toMatchObject({ previous: null, delta: null });
+  });
+
+  it('routes bandwidth by group_by and refuses the types and groupings GraphQL does not have', async () => {
+    const calls = mockFetch({ data: { cdnBandwidthByRegion: [] } });
+    const cdn = client().cdn;
+    await cdn.getMetrics('z1', 'bandwidth', { group_by: 'region' });
+    expect(calls[0].body.query).toContain('cdnBandwidthByRegion');
+    await expect(cdn.getMetrics('z1', 'bandwidth', { group_by: 'pop' })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(cdn.getMetrics('z1', 'waf' as any)).rejects.toMatchObject({ statusCode: 400 });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('gives null percentiles for no samples and falls back to AS<n> for an unnamed ASN', async () => {
+    const empty = { samples: 0, p50: 0, p95: 0, p99: 0 };
+    const calls = mockFetch({ data: { cdnLatency: { total: empty, hit: empty, miss: empty } } }, {
+      data: { cdnTopAsns: [{ asn: 64500, organization: '', requests: 1, bandwidth: 2 }] },
+    });
+    const cdn = client().cdn;
+    const lat: any = await cdn.getMetrics('z1', 'latency');
+    expect(lat.ttfb.total).toEqual({ samples: 0, p50_ms: null, p95_ms: null, p99_ms: null });
+    const asn: any = await cdn.getMetrics('z1', 'top-asn');
+    expect(asn.data[0].asn_name).toBe('AS64500');
+    expect(calls).toHaveLength(2);
+  });
+
+  it('keeps a stale cache series sorted and sums hits and misses of the same bucket', async () => {
+    mockFetch({
+      data: {
+        cdnCache: [
+          { ts: 120, cacheStatus: 'MISS', requests: 1, bytes: 10 },
+          { ts: 60, cacheStatus: 'HIT', requests: 3, bytes: 30 },
+          { ts: 60, cacheStatus: 'MISS', requests: 1, bytes: 10 },
+        ],
+      },
+    });
+    const out: any = await client().cdn.getMetrics('z1', 'cache');
+    expect(out.data.map((p: any) => p.timestamp)).toEqual(['1970-01-01 00:01:00', '1970-01-01 00:02:00']);
+    expect(out).toMatchObject({ hits: 3, misses: 2, hit_rate: 60, hit_bytes: 30, miss_bytes: 20, byte_hit_rate: 60 });
+  });
+});
+
+describe('security, DDoS, Kubernetes and Object Storage over GraphQL', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('widens the security timeline bucket for a long window and maps the filters', async () => {
+    const calls = mockFetch({ data: { cdnSecurityTimeline: [] } });
+    await client().cdn.securityTimeline('z1', { minutes: 43200, action: 'blocked', reason: 'rate_limit' });
+    expect(calls[0].body.variables).toEqual({
+      zoneUuid: 'z1',
+      minutes: 43200,
+      bucketSeconds: 1728,
+      filter: { actions: ['blocked'], reason: 'rate_limit' },
+    });
+  });
+
+  it('turns the capture body into a DdosCaptureFilter and never sends the stats interval as text', async () => {
+    const calls = mockFetch({ data: { ddosTrafficCapture: [] } }, { data: { ddosTrafficStats: { intervalSeconds: 3600, scrubber: [], edge: null, buckets: [] } } });
+    const ddos = client().ddosMitigation.traffic;
+    const cap = await ddos.capture({
+      start_time: '2026-12-01T10:00:00+01:00',
+      end_time: '2026-12-01T10:05:00+01:00',
+      destination_ip: '192.0.2.50',
+      include_protocols: ['udp'],
+      exclude_src_ports: [53],
+      has_payload: true,
+    });
+    expect(calls[0].body.variables.filter).toEqual({
+      startTime: 1796115600,
+      endTime: 1796115900,
+      destinationIp: '192.0.2.50',
+      includeProtocols: ['UDP'],
+      excludeSrcPorts: [53],
+      hasPayload: true,
+    });
+    expect(cap).toEqual({ start_time: '2026-12-01T09:00:00+00:00', end_time: '2026-12-01T09:05:00+00:00', total_logs: 0, logs: [] });
+    const stats: any = await ddos.stats({ start_time: '2026-12-01T09:00:00Z', end_time: '2026-12-01T10:00:00Z', interval: '1h' });
+    expect(calls[1].body.variables.filter.interval).toBe('H1');
+    expect(stats).toMatchObject({ edge_available: false, total_packets: 0, buckets: [] });
+    await expect(ddos.stats({ start_time: '2026-12-01T09:00:00Z', end_time: '2026-12-01T10:00:00Z', interval: '2m' })).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('maps every time range of Kubernetes metrics and 404s on an unknown node or cluster', async () => {
+    const calls = mockFetch(
+      { data: { kubernetesCluster: { metrics: { start: 1, end: 2, step: 3, series: [] } } } },
+      { data: { kubernetesCluster: { nodes: [{ name: 'a', allocatable: { cpuM: 1000 }, metrics: { start: 1, end: 2, step: 3, series: [] }, vps: null }] } } },
+      { data: { kubernetesCluster: null } },
+    );
+    const k = client().kubernetes;
+    await k.getMetrics('k1', '30d');
+    expect(calls[0].body.variables).toEqual({ uuid: 'k1', range: 'D30' });
+    await expect(k.getNodeMetrics('k1', 'missing')).rejects.toMatchObject({ statusCode: 404 });
+    expect(calls[1].body.variables.range).toBe('H1');
+    await expect(k.getMetrics('gone')).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it('pages the deliveries with next_before and names the buckets once per page', async () => {
+    const delivery = (ts: number) => ({
+      tsMs: ts, eventId: 'e', deliveryId: 'd', eventType: 't', bucketUuid: 'b1', ruleUuid: 'r', objectKey: 'k',
+      attempt: 1, status: 'FAILED', httpStatus: 500, latencyMs: 3, error: 'x',
+    });
+    const calls = mockFetch(
+      { data: { objectStorageEventDeliveries: { available: true, deliveries: [delivery(300), delivery(200)] } } },
+      [{ uuid: 'b1', name: 'assets' }],
+      { data: { objectStorageEventDeliveries: { available: true, deliveries: [delivery(100)] } } },
+      [{ uuid: 'b1', name: 'assets' }],
+    );
+    const os = client().objectStorage;
+    const page = await os.listEventDeliveries('d1', { status: 'failed', limit: 2, before: 400 });
+    expect(calls[0].body.variables).toEqual({ destinationUuid: 'd1', status: 'FAILED', limit: 2, before: 400 });
+    expect(page.next_before).toBe(200);
+    expect(page.deliveries.map((d) => [d.status, d.bucket_name])).toEqual([['failed', 'assets'], ['failed', 'assets']]);
+    const last = await os.listEventDeliveries('d1', { limit: 2 });
+    expect(last.next_before).toBeNull();
+    expect(calls.map((c) => c.url.replace('https://api.test', ''))).toEqual(['/graphql', '/object-storage/buckets', '/graphql', '/object-storage/buckets']);
+  });
+
+  it('answers 503 when the delivery history is not available', async () => {
+    mockFetch({ data: { objectStorageEventDeliveries: { available: false, deliveries: [] } } });
+    await expect(client().objectStorage.listEventDeliveries('d1')).rejects.toMatchObject({ statusCode: 503 });
+  });
+});

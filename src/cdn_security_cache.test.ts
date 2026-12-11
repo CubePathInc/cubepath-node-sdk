@@ -2,14 +2,16 @@ import { CubePath } from './index';
 
 type Call = { url: string; method: string; body?: any };
 
-function mockFetch(responseBody: unknown = {}): Call[] {
+function mockFetch(...responses: unknown[]): Call[] {
   const calls: Call[] = [];
+  let i = 0;
   global.fetch = jest.fn(async (url: string | URL | Request, init?: RequestInit) => {
     calls.push({
       url: String(url),
       method: init?.method ?? 'GET',
       body: init?.body ? JSON.parse(String(init.body)) : undefined,
     });
+    const responseBody = responses.length ? responses[Math.min(i++, responses.length - 1)] : {};
     return new Response(JSON.stringify(responseBody), { status: 200 });
   }) as unknown as typeof fetch;
   return calls;
@@ -49,23 +51,33 @@ describe('CDN cache limits, bot protection and security', () => {
     expect(calls[1].body).toEqual({ name: 'n' });
   });
 
-  it('ranks security events and returns the timeline', async () => {
-    const calls = mockFetch({
-      zone_uuid: 'z1',
-      data: [{ key: 'k', label: 'l', events: 10, blocked: 4, challenged: 3, monitored: 2, rate_limited: 1 }],
-    });
+  it('ranks security events and returns the timeline over GraphQL', async () => {
+    const calls = mockFetch(
+      { data: { cdnSecurityTop: [{ key: 'k', label: 'l', events: 10, blocked: 4, challenged: 3, monitored: 2, rateLimited: 1 }] } },
+      { data: { cdnSecurityTimeline: [] } },
+    );
     const r = await client().cdn.securityAnalytics('z1', 'rule', { minutes: 60, rule_uuid: 'r1' });
-    expect(calls[0].url).toBe('https://api.test/cdn/zones/z1/security-analytics?by=rule&minutes=60&rule_uuid=r1');
+    expect(calls[0]).toMatchObject({ url: 'https://api.test/graphql', method: 'POST' });
+    expect(calls[0].body.variables).toEqual({
+      zoneUuid: 'z1',
+      minutes: 60,
+      by: 'RULE',
+      limit: 20,
+      filter: { ruleNames: ['r1'] },
+    });
     expect(r.data[0].monitored).toBe(2);
     const t = await client().cdn.securityTimeline('z1');
-    expect(calls[1].url).toBe('https://api.test/cdn/zones/z1/security-analytics/timeline?');
-    expect(t).toBeDefined();
+    expect(calls[1].body.variables).toEqual({ zoneUuid: 'z1', minutes: 60, bucketSeconds: 300 });
+    expect(t).toEqual([]);
   });
 
-  it('lists the top JA4 fingerprints', async () => {
-    const calls = mockFetch({ data: [{ ja4: 't13d1516h2_8daaf6152771_02713d6af862', requests: 7, user_agent_sample: 'curl' }] });
+  it('lists the top JA4 fingerprints over GraphQL', async () => {
+    const calls = mockFetch({
+      data: { cdnTopJa4: [{ ja4: 't13d1516h2_8daaf6152771_02713d6af862', requests: 7, userAgent: 'curl' }] },
+    });
     const r = await client().cdn.topJa4('z1', { minutes: 30 });
-    expect(calls[0].url).toBe('https://api.test/cdn/zones/z1/metrics/top-ja4?minutes=30');
-    expect(r.data[0].requests).toBe(7);
+    expect(calls[0].url).toBe('https://api.test/graphql');
+    expect(calls[0].body.variables).toEqual({ zoneUuid: 'z1', minutes: 30, limit: 20 });
+    expect(r.data[0]).toEqual({ ja4: 't13d1516h2_8daaf6152771_02713d6af862', requests: 7, user_agent_sample: 'curl' });
   });
 });

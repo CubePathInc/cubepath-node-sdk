@@ -1,0 +1,453 @@
+import { HttpClient } from './client';
+import { CubePathError } from './errors';
+import {
+  CDNSecurityAnalyticsParams,
+  CDNSecurityBy,
+  CDNSecurityTimelineParams,
+  CDNSecurityTimelinePoint,
+  CDNSecurityTopResponse,
+  DDoSTrafficCapture,
+  DDoSTrafficCaptureRequest,
+  DDoSTrafficStats,
+  DDoSTrafficStatsRequest,
+  KubernetesMetrics,
+  KubernetesMetricsTimeRange,
+  ListObjectStorageEventDeliveriesParams,
+  ObjectStorageEventDeliveries,
+  ObjectStorageEventDelivery,
+  ObjectStorageUsage,
+  ObjectStorageUsageParams,
+} from './types';
+import {
+  camelKey,
+  defined,
+  isoOffsetSeconds,
+  isoMicros,
+  isoSeconds,
+  naiveMillis,
+  naiveSeconds,
+  round,
+  snakeKey,
+  toUnixSeconds,
+} from './graphql_shape';
+
+type Row = Record<string, any>;
+
+// ── CDN security analytics ─────────────────────────────────────────────────
+
+const MAX_SECURITY_BUCKETS = 1500;
+
+/** The REST filters of the security analytics as a CdnSecurityTopFilter. */
+function securityFilter(params?: CDNSecurityAnalyticsParams | CDNSecurityTimelineParams): Row | undefined {
+  if (!params) return undefined;
+  const filter: Row = {};
+  if (params.action) filter.actions = [params.action];
+  if (params.reason) filter.reason = params.reason;
+  if (params.rule_uuid) filter.ruleNames = [params.rule_uuid];
+  return Object.keys(filter).length ? filter : undefined;
+}
+
+/** GET /cdn/zones/{zone}/security-analytics over GraphQL. */
+export async function cdnSecurityAnalytics(
+  http: HttpClient,
+  zoneUUID: string,
+  by: CDNSecurityBy,
+  params?: CDNSecurityAnalyticsParams,
+): Promise<CDNSecurityTopResponse> {
+  const minutes = params?.minutes || 60;
+  const filter = securityFilter(params);
+  const decls = ['$zoneUuid: ID!', '$minutes: Int!', '$by: CdnSecurityTopBy!', '$limit: Int!'];
+  const args = ['zoneUuid: $zoneUuid', 'minutes: $minutes', 'by: $by', 'limit: $limit'];
+  if (filter) {
+    decls.push('$filter: CdnSecurityTopFilter');
+    args.push('filter: $filter');
+  }
+  const data = await http.graphql<{ cdnSecurityTop: Row[] }>(
+    `query CdnSecurityAnalytics(${decls.join(', ')}) {
+  cdnSecurityTop(${args.join(', ')}) {
+    key label events blocked challenged monitored rateLimited
+  }
+}`,
+    defined({ zoneUuid: zoneUUID, minutes, by: by.toUpperCase(), limit: params?.limit || 20, filter }),
+  );
+  return {
+    zone_uuid: zoneUUID,
+    period_minutes: minutes,
+    by,
+    data: data.cdnSecurityTop.map((r) => ({
+      key: r.key,
+      label: r.label,
+      events: r.events,
+      blocked: r.blocked,
+      challenged: r.challenged,
+      monitored: r.monitored,
+      rate_limited: r.rateLimited,
+    })),
+  } as CDNSecurityTopResponse;
+}
+
+/** GET /cdn/zones/{zone}/security-analytics/timeline over GraphQL. */
+export async function cdnSecurityTimeline(
+  http: HttpClient,
+  zoneUUID: string,
+  params?: CDNSecurityTimelineParams,
+): Promise<CDNSecurityTimelinePoint[]> {
+  const minutes = params?.minutes || 60;
+  // The width REST picked: 300 s, or wider when the window would pass 1500 points.
+  const bucket = params?.bucket || Math.max(300, Math.ceil((minutes * 60) / MAX_SECURITY_BUCKETS));
+  const filter = securityFilter(params);
+  const decls = ['$zoneUuid: ID!', '$minutes: Int!', '$bucketSeconds: Int!'];
+  const args = ['zoneUuid: $zoneUuid', 'minutes: $minutes', 'bucketSeconds: $bucketSeconds'];
+  if (filter) {
+    decls.push('$filter: CdnSecurityTopFilter');
+    args.push('filter: $filter');
+  }
+  const data = await http.graphql<{ cdnSecurityTimeline: Row[] }>(
+    `query CdnSecurityTimeline(${decls.join(', ')}) {
+  cdnSecurityTimeline(${args.join(', ')}) {
+    ts blocked challenged monitored rateLimited
+  }
+}`,
+    defined({ zoneUuid: zoneUUID, minutes, bucketSeconds: bucket, filter }),
+  );
+  return data.cdnSecurityTimeline.map((r) => ({
+    ts: isoSeconds(r.ts),
+    blocked: r.blocked,
+    challenged: r.challenged,
+    monitored: r.monitored,
+    rate_limited: r.rateLimited,
+  }));
+}
+
+// ── DDoS traffic capture ───────────────────────────────────────────────────
+
+const DDOS_INTERVALS: Record<string, string> = { '10s': 'S10', '30s': 'S30', '1m': 'M1', '5m': 'M5', '15m': 'M15', '1h': 'H1' };
+const DDOS_TIME_KEYS = new Set(['start_time', 'end_time']);
+const DDOS_ENUM_LISTS = new Set([
+  'include_protocols',
+  'exclude_protocols',
+  'include_actions',
+  'exclude_actions',
+  'include_tcp_flags',
+  'exclude_tcp_flags',
+]);
+
+/** The snake_case body of the REST capture as the DdosCaptureFilter input. */
+export function ddosCaptureFilter(req: DDoSTrafficCaptureRequest): Row {
+  const filter: Row = {};
+  for (const [key, value] of Object.entries(req)) {
+    if (value === undefined || value === null) continue;
+    if (DDOS_TIME_KEYS.has(key)) filter[camelKey(key)] = toUnixSeconds(value as string);
+    else if (DDOS_ENUM_LISTS.has(key)) filter[camelKey(key)] = (value as string[]).map((v) => v.toUpperCase());
+    else filter[camelKey(key)] = value;
+  }
+  return filter;
+}
+
+const CAPTURE_QUERY = `query DdosTrafficCapture($filter: DdosCaptureFilter!) {
+  ddosTrafficCapture(filter: $filter) {
+    tsUs node srcIp dstIp srcCountry srcPort dstPort protocol mitigationName isDrop packetLen ttl sampleRate
+    tcpFlags icmpType icmpCode payloadLen payload
+  }
+}`;
+
+/** POST /ddos-mitigation/traffic-capture over GraphQL. */
+export async function ddosTrafficCapture(http: HttpClient, req: DDoSTrafficCaptureRequest): Promise<DDoSTrafficCapture> {
+  const filter = ddosCaptureFilter(req);
+  const data = await http.graphql<{ ddosTrafficCapture: Row[] }>(CAPTURE_QUERY, { filter });
+  const logs = data.ddosTrafficCapture.map((p) => ({
+    timestamp: isoMicros(p.tsUs),
+    node: p.node,
+    src_ip: p.srcIp,
+    dst_ip: p.dstIp,
+    src_port: p.srcPort,
+    dst_port: p.dstPort,
+    protocol: p.protocol,
+    action: p.isDrop ? 'DROP' : 'PASS',
+    mitigation_name: p.mitigationName,
+    is_drop: p.isDrop,
+    packet_len: p.packetLen,
+    ttl: p.ttl,
+    sample_rate: p.sampleRate,
+    tcp_flags: p.tcpFlags,
+    icmp_type: p.icmpType,
+    icmp_code: p.icmpCode,
+    src_country: p.srcCountry || null,
+    payload_len: p.payloadLen,
+    payload: p.payload,
+  }));
+  return {
+    start_time: isoOffsetSeconds(filter.startTime),
+    end_time: isoOffsetSeconds(filter.endTime),
+    total_logs: logs.length,
+    logs,
+  } as DDoSTrafficCapture;
+}
+
+const STATS_QUERY = `query DdosTrafficStats($filter: DdosStatsFilter!) {
+  ddosTrafficStats(filter: $filter) {
+    intervalSeconds
+    scrubber { ts passCount dropCount passBytes dropBytes }
+    edge { ts totalCount totalBytes }
+    buckets { ts passCount droppedCount totalCount passBytes droppedBytes totalBytes }
+  }
+}`;
+
+/** POST /ddos-mitigation/traffic-capture/stats over GraphQL. */
+export async function ddosTrafficStats(http: HttpClient, req: DDoSTrafficStatsRequest): Promise<DDoSTrafficStats> {
+  const interval = req.interval || '1m';
+  const gqlInterval = DDOS_INTERVALS[interval];
+  if (!gqlInterval) throw new CubePathError(400, 'Bad Request', `Unsupported interval: ${interval}`);
+  const startTime = toUnixSeconds(req.start_time);
+  const endTime = toUnixSeconds(req.end_time);
+  const filter = defined({
+    startTime,
+    endTime,
+    destinationIps: req.destination_ips?.length ? req.destination_ips : undefined,
+    interval: gqlInterval,
+  });
+  const data = (await http.graphql<{ ddosTrafficStats: Row }>(STATS_QUERY, { filter })).ddosTrafficStats;
+  const seconds: number = data.intervalSeconds;
+  const scrubber = new Map<number, Row>((data.scrubber as Row[]).map((b) => [b.ts, b]));
+  const rate = (n: number) => round(n / seconds, 2);
+  const bits = (n: number) => round((n * 8) / seconds, 2);
+  let totalPass = 0;
+  let totalDrop = 0;
+  let totalPackets = 0;
+  let droppedPackets = 0;
+  const buckets = (data.buckets as Row[]).map((b) => {
+    const s = scrubber.get(b.ts);
+    const dropCount = s?.dropCount ?? 0;
+    totalPass += b.passCount;
+    totalDrop += dropCount;
+    totalPackets += b.totalCount;
+    droppedPackets += b.droppedCount;
+    return {
+      timestamp: isoOffsetSeconds(b.ts),
+      pass_count: b.passCount,
+      drop_count: dropCount,
+      pass_bytes: b.passBytes,
+      drop_bytes: s?.dropBytes ?? 0,
+      pass_pps: rate(b.passCount),
+      drop_pps: rate(dropCount),
+      pass_bps: bits(b.passBytes),
+      drop_bps: bits(s?.dropBytes ?? 0),
+      total_count: b.totalCount,
+      total_bytes: b.totalBytes,
+      total_pps: rate(b.totalCount),
+      total_bps: bits(b.totalBytes),
+      dropped_count: b.droppedCount,
+      dropped_bytes: b.droppedBytes,
+      dropped_pps: rate(b.droppedCount),
+      dropped_bps: bits(b.droppedBytes),
+    };
+  });
+  return {
+    start_time: isoOffsetSeconds(startTime),
+    end_time: isoOffsetSeconds(endTime),
+    interval,
+    total_pass: totalPass,
+    total_drop: totalDrop,
+    total_packets: totalPackets,
+    dropped_packets: droppedPackets,
+    edge_available: data.edge !== null && data.edge !== undefined,
+    buckets,
+  } as unknown as DDoSTrafficStats;
+}
+
+// ── Kubernetes metrics ─────────────────────────────────────────────────────
+
+const K8S_RANGES: Record<string, string> = {
+  '1h': 'H1',
+  '3h': 'H3',
+  '6h': 'H6',
+  '12h': 'H12',
+  '24h': 'H24',
+  '3d': 'D3',
+  '7d': 'D7',
+  '30d': 'D30',
+};
+
+function k8sRange(range?: KubernetesMetricsTimeRange): string {
+  const value = K8S_RANGES[range ?? '1h'];
+  if (!value) throw new CubePathError(400, 'Bad Request', `Unsupported time_range: ${range}`);
+  return value;
+}
+
+const SERIES = 'series { name unit points { ts value } }';
+
+const toPairs = (series: Row[]): Record<string, Array<[number, number]>> => {
+  const out: Record<string, Array<[number, number]>> = {};
+  for (const s of series) out[s.name] = (s.points as Row[]).map((p) => [p.ts, p.value]);
+  return out;
+};
+
+/** GET /kubernetes/{uuid}/metrics over GraphQL. */
+export async function kubernetesMetrics(
+  http: HttpClient,
+  clusterUUID: string,
+  range?: KubernetesMetricsTimeRange,
+): Promise<KubernetesMetrics> {
+  const data = await http.graphql<{ kubernetesCluster: Row | null }>(
+    `query KubernetesMetrics($uuid: ID!, $range: TimeRange!) {
+  kubernetesCluster(uuid: $uuid) {
+    metrics(range: $range) { start end step ${SERIES} }
+  }
+}`,
+    { uuid: clusterUUID, range: k8sRange(range) },
+  );
+  if (!data?.kubernetesCluster) throw new CubePathError(404, 'Not Found', `Cluster ${clusterUUID} not found`);
+  const m = data.kubernetesCluster.metrics;
+  return { start: m.start, end: m.end, step: m.step, metrics: toPairs(m.series) };
+}
+
+/** GET /kubernetes/{uuid}/nodes/{name}/metrics over GraphQL. */
+export async function kubernetesNodeMetrics(
+  http: HttpClient,
+  clusterUUID: string,
+  nodeName: string,
+  range?: KubernetesMetricsTimeRange,
+): Promise<KubernetesMetrics> {
+  const data = await http.graphql<{ kubernetesCluster: Row | null }>(
+    `query KubernetesNodeMetrics($uuid: ID!, $range: TimeRange!) {
+  kubernetesCluster(uuid: $uuid) {
+    nodes {
+      name
+      allocatable { cpuM }
+      metrics(range: $range) { start end step ${SERIES} }
+      vps { metrics(range: $range, metrics: [CPU_USAGE]) { ${SERIES} } }
+    }
+  }
+}`,
+    { uuid: clusterUUID, range: k8sRange(range) },
+  );
+  if (!data?.kubernetesCluster) throw new CubePathError(404, 'Not Found', `Cluster ${clusterUUID} not found`);
+  const node = (data.kubernetesCluster.nodes as Row[]).find((n) => n.name === nodeName);
+  if (!node) throw new CubePathError(404, 'Not Found', `Node ${nodeName} not found`);
+
+  const out: Record<string, Array<[number, number]>> = {};
+  const allocatableM: number = node.allocatable?.cpuM ?? 0;
+  for (const s of node.metrics.series as Row[]) {
+    // The kubelet series keep their REST names: cpu_usage is a ratio of the allocatable CPU there.
+    if (s.name === 'cpu_usage') {
+      out.cpu_m = (s.points as Row[]).map((p) => [p.ts, round(p.value * allocatableM, 3)]);
+    } else if (s.name === 'memory_usage') {
+      out.mem_bytes = (s.points as Row[]).map((p) => [p.ts, p.value]);
+    } else {
+      out[s.name] = (s.points as Row[]).map((p) => [p.ts, p.value]);
+    }
+  }
+  for (const s of (node.vps?.metrics?.series ?? []) as Row[]) {
+    out[`vps_${s.name}`] = (s.points as Row[]).map((p) => [p.ts, p.value]);
+  }
+  return { start: node.metrics.start, end: node.metrics.end, step: node.metrics.step, metrics: out };
+}
+
+// ── Object Storage ─────────────────────────────────────────────────────────
+
+const USAGE_QUERY = `query ObjectStorageUsage($period: String, $projectId: ID, $tier: String, $tag: [String!]) {
+  objectStorageUsage(period: $period, projectId: $projectId, tier: $tier, tag: $tag) {
+    period since until metricsAvailable totalCost projectedCost availableMonths
+    tiers {
+      tier { uuid slug name media }
+      storageGibHours storageGibMonth egressBytes cdnBytes classARequests classBRequests classBCdnRequests
+      replicationEgressBytes cost projectedCost
+      freeTier {
+        storageGbMonth { included used }
+        egressGb { included used }
+        requests { included used }
+      }
+    }
+    buckets {
+      uuid name status projectId tierUuid storageGibHours storageGibMonth egressBytes cdnBytes classARequests
+      classBRequests classBCdnRequests replicationEgressBytes cost tags { key value }
+    }
+  }
+}`;
+
+/** An object of the usage report with its keys in snake_case, all levels. */
+function snakeDeep(value: any): any {
+  if (Array.isArray(value)) return value.map(snakeDeep);
+  if (value && typeof value === 'object') {
+    const out: Row = {};
+    for (const [k, v] of Object.entries(value)) out[snakeKey(k)] = snakeDeep(v);
+    return out;
+  }
+  return value;
+}
+
+/** GET /object-storage/usage over GraphQL. */
+export async function objectStorageUsage(http: HttpClient, params?: ObjectStorageUsageParams): Promise<ObjectStorageUsage> {
+  const data = await http.graphql<{ objectStorageUsage: Row }>(
+    USAGE_QUERY,
+    defined({
+      period: params?.period,
+      projectId: params?.project_id !== undefined ? String(params.project_id) : undefined,
+      tier: params?.tier || undefined,
+    }),
+  );
+  const u = data.objectStorageUsage;
+  const out = snakeDeep(u);
+  out.since = naiveSeconds(u.since);
+  out.until = naiveSeconds(u.until);
+  out.buckets = (u.buckets as Row[]).map((b, i) => ({
+    ...out.buckets[i],
+    project_id: b.projectId === null || b.projectId === undefined ? null : Number(b.projectId),
+    tags: Object.fromEntries((b.tags as Row[]).map((t) => [t.key, t.value])),
+  }));
+  return out as ObjectStorageUsage;
+}
+
+const DELIVERIES_QUERY = `query ObjectStorageEventDeliveries($destinationUuid: ID!, $status: DeliveryStatus, $limit: Int!, $before: Count) {
+  objectStorageEventDeliveries(destinationUuid: $destinationUuid, status: $status, limit: $limit, before: $before) {
+    available
+    deliveries {
+      tsMs eventId deliveryId eventType bucketUuid ruleUuid objectKey attempt
+      status httpStatus latencyMs error
+    }
+  }
+}`;
+
+/**
+ * GET /object-storage/event-destinations/{uuid}/deliveries over GraphQL. `resolveBucketNames`
+ * maps bucket uuids to names (GraphQL has no bucket_name); it is called once, and only when the
+ * page has deliveries.
+ */
+export async function objectStorageEventDeliveries(
+  http: HttpClient,
+  destinationUUID: string,
+  params: ListObjectStorageEventDeliveriesParams | undefined,
+  resolveBucketNames: () => Promise<Map<string, string>>,
+): Promise<ObjectStorageEventDeliveries> {
+  const limit = params?.limit ?? 50;
+  const data = await http.graphql<{ objectStorageEventDeliveries: { available: boolean; deliveries: Row[] } }>(
+    DELIVERIES_QUERY,
+    defined({
+      destinationUuid: destinationUUID,
+      status: params?.status ? params.status.toUpperCase() : undefined,
+      limit,
+      before: params?.before,
+    }),
+  );
+  const page = data.objectStorageEventDeliveries;
+  if (!page.available) throw new CubePathError(503, 'Service Unavailable', 'Delivery history is not available now');
+  const names = page.deliveries.length ? await resolveBucketNames() : new Map<string, string>();
+  const deliveries: ObjectStorageEventDelivery[] = page.deliveries.map((d) => ({
+    ts: naiveMillis(d.tsMs),
+    ts_ms: d.tsMs,
+    event_id: d.eventId,
+    delivery_id: d.deliveryId,
+    event_type: d.eventType,
+    bucket_uuid: d.bucketUuid,
+    bucket_name: names.get(d.bucketUuid) ?? null,
+    rule_uuid: d.ruleUuid,
+    object_key: d.objectKey,
+    attempt: d.attempt,
+    status: String(d.status).toLowerCase() as ObjectStorageEventDelivery['status'],
+    http_status: d.httpStatus,
+    latency_ms: d.latencyMs,
+    error: d.error,
+  }));
+  const full = deliveries.length > 0 && deliveries.length >= limit;
+  return { deliveries, next_before: full ? deliveries[deliveries.length - 1].ts_ms : null };
+}

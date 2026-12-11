@@ -1,4 +1,5 @@
 import { HttpClient } from '../client';
+import { objectStorageEventDeliveries, objectStorageUsage } from '../graphql_routes';
 import { CubePathError } from '../errors';
 import {
   MetricsTimeRange,
@@ -160,14 +161,10 @@ export class ObjectStorageService {
 
   /** A page of the delivery history, newest first; page back with `before: next_before`. */
   async listEventDeliveries(uuid: string, params?: ListObjectStorageEventDeliveriesParams): Promise<ObjectStorageEventDeliveries> {
-    const query: Record<string, string> = {};
-    if (params?.status) query.status = params.status;
-    if (params?.limit !== undefined) query.limit = String(params.limit);
-    if (params?.before !== undefined) query.before = String(params.before);
-    return this.http.get<ObjectStorageEventDeliveries>(
-      `/object-storage/event-destinations/${uuid}/deliveries`,
-      Object.keys(query).length ? query : undefined,
-    );
+    return objectStorageEventDeliveries(this.http, uuid, params, async () => {
+      const buckets = await this.listBuckets();
+      return new Map(buckets.map((b) => [b.uuid, b.name]));
+    });
   }
 
   async listEventRules(bucketUuid: string): Promise<ObjectStorageEventRule[]> {
@@ -304,7 +301,7 @@ export class ObjectStorageService {
   // Usage
 
   async getUsage(params?: ObjectStorageUsageParams): Promise<ObjectStorageUsage> {
-    return this.http.get<ObjectStorageUsage>('/object-storage/usage', toQuery(params));
+    return objectStorageUsage(this.http, params);
   }
 
   // Charts

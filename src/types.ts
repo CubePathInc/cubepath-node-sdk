@@ -1109,11 +1109,14 @@ export interface CDNSecurityTopRow {
 
 export interface CDNSecurityTopResponse {
   zone_uuid: string;
-  domain: string;
+  /** Not returned since the route moved to GraphQL; you know the zone. */
+  domain?: string;
   period_minutes: number;
   by: CDNSecurityBy;
-  retention_days: number;
-  visitor_data_visible: boolean;
+  /** Not returned since the route moved to GraphQL: the security log keeps 30 days. */
+  retention_days?: number;
+  /** Not returned since the route moved to GraphQL: asking for a visitor dimension without cdn_visitors:view is an error. */
+  visitor_data_visible?: boolean;
   data: CDNSecurityTopRow[];
 }
 
@@ -1133,7 +1136,8 @@ export interface CDNJa4Row {
 
 export interface CDNTopJa4Response {
   zone_uuid: string;
-  domain: string;
+  /** Not returned since the route moved to GraphQL; you know the zone. */
+  domain?: string;
   period_minutes: number;
   data: CDNJa4Row[];
 }
@@ -1216,6 +1220,8 @@ export interface CDNMetricsParams {
   /** mobile, desktop or bot */
   device_type?: string;
   path_prefix?: string;
+  /** previous_period adds the change against the period of the same length just before (summary only). */
+  compare?: 'previous_period';
 }
 
 export interface CreateCDNZoneRequest {
@@ -1393,7 +1399,17 @@ export type CDNMetricType =
   | 'blocked'
   | 'pops'
   | 'file-extensions'
-  | 'top-ja4';
+  | 'top-ja4'
+  | 'top-ips'
+  | 'top-referers'
+  | 'top-cached-urls'
+  | 'top-uncached-urls'
+  | 'status-series'
+  | 'latency'
+  | 'latency-timeseries'
+  | 'origin'
+  | 'origin-servers'
+  | 'origin-timeseries';
 
 // ── Kubernetes ──────────────────────────────────────────────────────────────
 

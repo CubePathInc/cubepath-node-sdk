@@ -1,4 +1,5 @@
 import { HttpClient } from '../client';
+import { ddosTrafficCapture, ddosTrafficStats } from '../graphql_routes';
 import {
   DetailResponse,
   DDoSIPList,
@@ -93,12 +94,12 @@ export class DDoSTrafficService {
 
   /** Passed and dropped traffic over time. */
   async stats(req: DDoSTrafficStatsRequest): Promise<DDoSTrafficStats> {
-    return this.http.post<DDoSTrafficStats>('/ddos-mitigation/traffic-capture/stats', req);
+    return ddosTrafficStats(this.http, req);
   }
 
   /** Sampled packets sent to one of your IPs or subnets. */
   async capture(req: DDoSTrafficCaptureRequest): Promise<DDoSTrafficCapture> {
-    return this.http.post<DDoSTrafficCapture>('/ddos-mitigation/traffic-capture', req);
+    return ddosTrafficCapture(this.http, req);
   }
 }
 

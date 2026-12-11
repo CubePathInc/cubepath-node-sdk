@@ -312,8 +312,6 @@ describe('DDoSMitigationService', () => {
     await d.prefixLists.deleteEntry('pl1', '198.51.100.0/24');
     await d.prefixLists.delete('pl1');
     await d.traffic.listProtectedIPs();
-    await d.traffic.stats({ start_time: '2026-09-30T00:00:00Z', end_time: '2026-09-30T01:00:00Z' });
-    await d.traffic.capture({ start_time: 'a', end_time: 'b', destination_ip: '203.0.113.5', limit: 10 });
     expect(routes(calls)).toEqual([
       'GET /ddos-mitigation/firewall-rules/203.0.113.5',
       'POST /ddos-mitigation/firewall-rules',
@@ -326,8 +324,6 @@ describe('DDoSMitigationService', () => {
       'DELETE /ddos-mitigation/prefix-lists/pl1/entries/198.51.100.0/24',
       'DELETE /ddos-mitigation/prefix-lists/pl1',
       'GET /ddos-mitigation/traffic-capture/protected-ips',
-      'POST /ddos-mitigation/traffic-capture/stats',
-      'POST /ddos-mitigation/traffic-capture',
     ]);
     expect(rules[0].id).toBe(1);
     expect(lists[0].uuid).toBe('pl1');
@@ -551,13 +547,11 @@ describe('gaps in existing products', () => {
     await cdn.listPurges('z1');
     await cdn.rotateTokenSecret('z1');
     await cdn.signURL('z1', { path: '/v.mp4', expires_in: 600 });
-    await cdn.getMetrics('z1', 'requests', { minutes: 30, status_range: '5xx', country: 'ES' });
     expect(routes(calls)).toEqual([
       'POST /cdn/zones/z1/purge-cache',
       'GET /cdn/zones/z1/purge-cache',
       'POST /cdn/zones/z1/token-auth/rotate-secret',
       'POST /cdn/zones/z1/token-auth/sign-url',
-      'GET /cdn/zones/z1/metrics/requests?minutes=30&country=ES&status_range=5xx',
     ]);
     expect(calls[0].body).toEqual({ paths: ['/img/*'] });
   });
@@ -566,18 +560,12 @@ describe('gaps in existing products', () => {
     const calls = mockFetch({});
     const cdn = client().cdn;
     await cdn.getCacheLimits('z1');
-    await cdn.securityAnalytics('z1', 'ja4', { minutes: 60, action: 'monitored', limit: 10 });
-    await cdn.securityTimeline('z1', { minutes: 60, bucket: 300 });
-    await cdn.topJa4('z1', { minutes: 30, limit: 5 });
     await cdn.updateZone('z1', { bot_protection: { mode: 'challenge' }, security: { level: 'medium' } });
     expect(routes(calls)).toEqual([
       'GET /cdn/zones/z1/cache-limits',
-      'GET /cdn/zones/z1/security-analytics?by=ja4&minutes=60&limit=10&action=monitored',
-      'GET /cdn/zones/z1/security-analytics/timeline?minutes=60&bucket=300',
-      'GET /cdn/zones/z1/metrics/top-ja4?minutes=30&limit=5',
       'PATCH /cdn/zones/z1',
     ]);
-    expect(calls[4].body).toEqual({ bot_protection: { mode: 'challenge' }, security: { level: 'medium' } });
+    expect(calls[1].body).toEqual({ bot_protection: { mode: 'challenge' }, security: { level: 'medium' } });
   });
 
   it('covers DNS health checks, regions, move, scan and zone files', async () => {
@@ -628,15 +616,11 @@ describe('gaps in existing products', () => {
       { target_type: 'vps', target_uuid: '8', port: 80 },
     ]);
     await c.kubernetes.setProtection('k1', true);
-    await c.kubernetes.getMetrics('k1', '24h');
-    await c.kubernetes.getNodeMetrics('k1', 'worker-1');
     expect(routes(calls)).toEqual([
       'POST /loadbalancer/lb1/protection',
       'POST /loadbalancer/lb1/move-project',
       'POST /loadbalancer/lb1/listeners/l1/targets/batch',
       'POST /kubernetes/k1/protection',
-      'GET /kubernetes/k1/metrics?time_range=24h',
-      'GET /kubernetes/k1/nodes/worker-1/metrics',
     ]);
     expect(calls[2].body.targets).toHaveLength(2);
   });

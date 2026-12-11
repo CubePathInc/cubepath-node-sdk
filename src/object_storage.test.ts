@@ -234,10 +234,19 @@ describe('ObjectStorageService', () => {
     expect(grant.token).toBe('cprg_abc');
   });
 
-  it('gets usage for a period', async () => {
-    const calls = mockFetch({ tiers: [], buckets: [] });
-    await client().objectStorage.getUsage({ period: '2026-09' });
-    expect(calls[0].url).toBe('https://api.test/object-storage/usage?period=2026-09');
+  it('gets usage for a period over GraphQL', async () => {
+    const calls = mockFetch({
+      data: {
+        objectStorageUsage: {
+          period: '2026-09', since: 1788220800, until: 1790812800, metricsAvailable: true, totalCost: 0, projectedCost: 0,
+          availableMonths: [], tiers: [], buckets: [],
+        },
+      },
+    });
+    const usage = await client().objectStorage.getUsage({ period: '2026-09', project_id: 7 });
+    expect(calls[0]).toMatchObject({ url: 'https://api.test/graphql', method: 'POST' });
+    expect((calls[0].body as any).variables).toEqual({ period: '2026-09', projectId: '7' });
+    expect(usage.since).toBe('2026-09-01T00:00:00');
   });
 
   it('creates a CDN origin that serves a bucket', async () => {

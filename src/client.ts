@@ -10,6 +10,25 @@ const MAX_RATE_LIMIT_WAIT = 30000;
 const DEFAULT_RATE_LIMIT = 10;
 const DEFAULT_TIMEOUT = 30000;
 const SDK_VERSION = '0.19.1';
+/** Sent on every request, REST and GraphQL, whatever User-Agent the caller sets. */
+export const CLIENT_HEADER = `cubepath-node-sdk/${SDK_VERSION}`;
+
+/** HTTP status each GraphQL error code stands for: what the REST routes answered before. */
+const GRAPHQL_STATUS: Record<string, number> = {
+  BAD_USER_INPUT: 400,
+  UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  RATE_LIMITED: 429,
+  QUERY_TOO_COMPLEX: 400,
+  INTERNAL_ERROR: 500,
+  METRICS_UNAVAILABLE: 503,
+};
+
+interface GraphQLError {
+  message: string;
+  extensions?: { code?: string; reason?: string; retryAfterMs?: number; [key: string]: unknown };
+}
 
 /* eslint-disable no-control-regex */
 const FORBIDDEN_PATH_CHARS = /[#\\\s\u0000-\u001f\u007f]/;
@@ -108,6 +127,7 @@ export class HttpClient {
     const headers: Record<string, string> = {
       'Authorization': `Bearer ${this.apiKey}`,
       'User-Agent': this.userAgent,
+      'X-CubePath-Client': CLIENT_HEADER,
       'Accept': 'application/json',
       ...(opts?.headers ?? {}),
     };
@@ -151,9 +171,10 @@ export class HttpClient {
         let errMessage = response.statusText;
         let errDetail: string | undefined;
         try {
-          const errBody = await response.json() as Record<string, string>;
-          errMessage = errBody.message ?? errBody.detail ?? errMessage;
-          errDetail = errBody.detail;
+          const errBody = await response.json() as Record<string, any>;
+          const gqlError = Array.isArray(errBody.errors) ? errBody.errors[0] : undefined;
+          errMessage = errBody.message ?? errBody.detail ?? gqlError?.message ?? errMessage;
+          errDetail = errBody.detail ?? gqlError?.message;
         } catch {
           // use statusText
         }
@@ -212,21 +233,30 @@ export class HttpClient {
   }
 
   /**
-   * Run a query against POST /graphql and return its `data`. Metrics (baremetal, NAT
-   * gateways...) are only served through GraphQL. A GraphQL error is thrown as a
-   * CubePathError; NOT_FOUND maps to 404 so CubePathError.isNotFound keeps working.
+   * Run a query against POST /graphql and return its `data`, with the same authentication,
+   * headers and retries as every other request. A GraphQL error is thrown as a CubePathError
+   * whose statusCode follows extensions.code (BAD_USER_INPUT 400, UNAUTHENTICATED 401,
+   * FORBIDDEN 403, NOT_FOUND 404, RATE_LIMITED 429, METRICS_UNAVAILABLE 503, INTERNAL_ERROR
+   * 500), so CubePathError.isNotFound and the other helpers keep working; `detail` is the
+   * message of the error and `reason` its extensions.reason. A RATE_LIMITED answer is retried
+   * after retryAfterMs like a 429 is, up to maxRetries, unless the wait is over 30 s.
    */
   async graphql<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
-    const res = await this.request<{
-      data?: T;
-      errors?: Array<{ message: string; extensions?: { code?: string } }>;
-    }>('POST', '/graphql', { query, variables });
-    if (res?.errors?.length) {
-      const codes = res.errors.map((e) => e.extensions?.code);
-      const status = codes.includes('NOT_FOUND') ? 404 : codes.includes('FORBIDDEN') ? 403 : codes.includes('UNAUTHENTICATED') ? 401 : 400;
+    for (let attempt = 0; ; attempt++) {
+      const res = await this.request<{ data?: T; errors?: GraphQLError[] }>('POST', '/graphql', { query, variables });
+      if (!res?.errors?.length) return res?.data as T;
+
+      const first = res.errors.find((e) => e.extensions?.code && GRAPHQL_STATUS[e.extensions.code]) ?? res.errors[0];
+      const code = first.extensions?.code;
+      const status = (code && GRAPHQL_STATUS[code]) || 400;
+      const waitMs = status === 429 ? first.extensions?.retryAfterMs : undefined;
+      if (status === 429 && attempt < this.maxRetries && (waitMs === undefined || waitMs <= MAX_RATE_LIMIT_WAIT)) {
+        await new Promise((resolve) => setTimeout(resolve, waitMs ?? this.calculateBackoff(attempt)));
+        continue;
+      }
       const detail = res.errors.map((e) => e.message).join('; ');
-      throw new CubePathError(status, 'GraphQL error', detail);
+      const retryAfter = status === 429 && waitMs !== undefined ? Math.max(1, Math.ceil(waitMs / 1000)) : undefined;
+      throw new CubePathError(status, 'GraphQL error', detail, retryAfter, first.extensions?.reason, code);
     }
-    return res?.data as T;
   }
 }
