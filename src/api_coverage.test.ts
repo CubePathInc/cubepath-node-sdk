@@ -365,6 +365,15 @@ describe('CloudAlertsService', () => {
       threshold: 90,
       actions: [{ action_type: 'notify', notificator_id: 'n1' }],
     });
+    await a.create({
+      project_id: 882,
+      name: 'memory pressure',
+      target_type: 'kubernetes_cluster',
+      target_id: 'c1',
+      metric_type: 'node_memory_pressure',
+      actions: [{ action_type: 'notify', notificator_id: 'n1' }],
+    });
+    await a.catalog();
     await a.get('t1');
     await a.update('t1', { status: 'disabled' });
     await a.history('t1', 10);
@@ -377,6 +386,8 @@ describe('CloudAlertsService', () => {
     expect(routes(calls)).toEqual([
       'GET /triggers/?project_id=882&status=enabled',
       'POST /triggers/',
+      'POST /triggers/',
+      'GET /triggers/catalog',
       'GET /triggers/t1',
       'PUT /triggers/t1',
       'GET /triggers/t1/history?limit=10',
@@ -387,7 +398,15 @@ describe('CloudAlertsService', () => {
       'PUT /triggers/notificators/n1',
       'DELETE /triggers/notificators/n1',
     ]);
-    expect(calls[3].body).toEqual({ status: 'disabled' });
+    expect(calls[2].body).toEqual({
+      project_id: 882,
+      name: 'memory pressure',
+      target_type: 'kubernetes_cluster',
+      target_id: 'c1',
+      metric_type: 'node_memory_pressure',
+      actions: [{ action_type: 'notify', notificator_id: 'n1' }],
+    });
+    expect(calls[5].body).toEqual({ status: 'disabled' });
   });
 });
 

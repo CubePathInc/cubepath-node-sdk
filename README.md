@@ -1081,6 +1081,10 @@ const alert = await client.cloudAlerts.create({
   actions: [{ action_type: 'notify', notificator_id: channel.id }],
 });
 
+// What can be watched: target types, their signals, units and ranges. A state signal (for
+// example node_memory_pressure of a Kubernetes cluster) takes no operator or threshold.
+const catalog = await client.cloudAlerts.catalog();
+
 // Pause it, read its history, delete it
 await client.cloudAlerts.update(alert.id, { status: 'disabled' });
 const events = await client.cloudAlerts.history(alert.id);

@@ -3209,9 +3209,26 @@ export interface DDoSTrafficCapture {
 
 // ── Cloud Alerts ────────────────────────────────────────────────────────────
 
-export type CloudAlertTargetType = 'vps' | 'baremetal' | 'availability_group';
-/** Baremetal targets only support network_in and network_out. */
-export type CloudAlertMetric = 'cpu' | 'ram' | 'disk' | 'network_in' | 'network_out';
+/**
+ * Kind of resource an alert watches. The API decides what is valid (see `cloudAlerts.catalog()`), so
+ * any string is accepted: the values listed are the ones known when this version was released.
+ */
+export type CloudAlertTargetType =
+  | 'vps'
+  | 'baremetal'
+  | 'availability_group'
+  | 'object_storage_bucket'
+  | 'organization'
+  | 'managed_database'
+  | 'kubernetes_cluster'
+  | 'load_balancer'
+  | 'nat_gateway'
+  | 'cdn_zone'
+  | (string & {});
+/** Signal of the target: a `key` of `cloudAlerts.catalog()` for its target type (for example `cpu`). */
+export type CloudAlertMetric = string;
+/** `threshold` is a limit the customer chose; `state` is a resource in a bad state, with no limit to choose. */
+export type CloudAlertRuleKind = 'threshold' | 'state';
 export type CloudAlertOperator = 'gt' | 'lt' | 'gte' | 'lte' | 'eq';
 export type CloudAlertStatus = 'enabled' | 'disabled' | 'triggered' | 'resolved';
 
@@ -3239,10 +3256,15 @@ export interface CloudAlertSummary {
   name: string;
   description: string | null;
   target_type: CloudAlertTargetType;
-  /** VPS id, baremetal uuid or availability group uuid. */
+  /** VPS id, or the uuid of the other resources: the catalog says which id each target takes. */
   target_id: string;
+  /** Name of the watched resource, when it has one. */
+  target_name?: string | null;
   metric_type: CloudAlertMetric;
+  rule_kind?: CloudAlertRuleKind;
+  /** A state alert reads `eq`. */
   operator: CloudAlertOperator;
+  /** A state alert reads 1. */
   threshold: number;
   status: CloudAlertStatus;
   actions_count?: number;
@@ -3270,9 +3292,10 @@ export interface CreateCloudAlertRequest {
   target_type: CloudAlertTargetType;
   target_id: string;
   metric_type: CloudAlertMetric;
-  operator: CloudAlertOperator;
-  /** 0 to 1000000. */
-  threshold: number;
+  /** Required for a threshold signal; leave it out for a state signal. */
+  operator?: CloudAlertOperator;
+  /** Required for a threshold signal, within the range of the signal in the catalog; leave it out for a state signal. */
+  threshold?: number;
   /** How long the condition must hold, 60-3600 s (default 300). */
   duration_seconds?: number;
   /** Minimum time between two notifications, 60-86400 s (default 600). */
@@ -3285,6 +3308,49 @@ export interface CreateCloudAlertRequest {
 export interface UpdateCloudAlertRequest extends Partial<Omit<CreateCloudAlertRequest, 'project_id'>> {
   /** Use enabled / disabled to pause or resume the alert. */
   status?: CloudAlertStatus;
+}
+
+/** What can be watched: `GET /triggers/catalog`. */
+export interface CloudAlertCatalog {
+  version: number;
+  targets: CloudAlertCatalogTarget[];
+  /** Lowest and highest value of duration_seconds, cooldown_seconds and renotify_seconds. */
+  limits: Record<string, [number, number]>;
+}
+
+export interface CloudAlertCatalogTarget {
+  /** Value of `target_type`. */
+  type: string;
+  /** Which id `target_id` takes, for example `vps_id` or `kubernetes_cluster_uuid`. */
+  id_kind: string;
+  signals: CloudAlertCatalogSignal[];
+}
+
+export interface CloudAlertCatalogSignal {
+  /** Value of `metric_type`. */
+  key: string;
+  kind: CloudAlertRuleKind;
+  unit: string;
+  /** Lowest and highest threshold accepted. */
+  range: [number, number];
+  range_min_exclusive: boolean;
+  operators: CloudAlertOperator[];
+  /** Values a form starts with; `threshold` is null when the customer has to choose one. */
+  defaults: {
+    operator: CloudAlertOperator;
+    threshold: number | null;
+    duration_seconds: number;
+    cooldown_seconds: number;
+    severity: string;
+  };
+  hysteresis: number;
+  monthly: boolean;
+  suggested: boolean;
+  suggest_order: number | null;
+  /** Only on a state signal: the condition it always has. */
+  fixed?: { operator: CloudAlertOperator; threshold: number };
+  /** Only on a managed database signal that does not apply to every engine. */
+  engines?: string[];
 }
 
 export interface CloudAlertHistoryEvent {

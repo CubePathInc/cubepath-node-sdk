@@ -2,6 +2,7 @@ import { HttpClient } from '../client';
 import { baremetalTarget } from '../baremetal_ref';
 import {
   CloudAlert,
+  CloudAlertCatalog,
   CloudAlertSummary,
   ListCloudAlertsParams,
   CreateCloudAlertRequest,
@@ -39,12 +40,17 @@ export class NotificatorsService {
   }
 }
 
-/** Alerts on a metric of a VPS, baremetal or availability group. */
+/** Alerts on a signal of a resource: a threshold the customer chose, or a resource in a bad state. */
 export class CloudAlertsService {
   public readonly notificators: NotificatorsService;
 
   constructor(private readonly http: HttpClient) {
     this.notificators = new NotificatorsService(http);
+  }
+
+  /** What can be watched: target types, their signals, units, ranges and defaults. The same for every account. */
+  async catalog(): Promise<CloudAlertCatalog> {
+    return this.http.get<CloudAlertCatalog>('/triggers/catalog');
   }
 
   async list(params?: ListCloudAlertsParams): Promise<CloudAlertSummary[]> {
