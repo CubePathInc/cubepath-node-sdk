@@ -55,18 +55,6 @@ const points = (rows: Row[], rename?: Record<string, string>): Row[] =>
 
 const percent = (part: number, whole: number, digits: number): number => (whole > 0 ? round((part * 100) / whole, digits) : 0);
 
-const countryName = (() => {
-  let names: Intl.DisplayNames | undefined;
-  return (code: string): string => {
-    try {
-      names ??= new Intl.DisplayNames(['en'], { type: 'region' });
-      return names.of(code) ?? code;
-    } catch {
-      return code;
-    }
-  };
-})();
-
 /** A time in ms; null when no attempt got an answer (0 ms would be a lie), as the REST route gave it. */
 const ms = (value: number, answered: number): number | null => (answered ? round(value, 2) : null);
 
@@ -210,7 +198,8 @@ const SPECS: Record<string, MetricSpec> = {
     build: (d) => ({
       data: (d as Row[]).map((r) => ({
         country_code: r.country,
-        country_name: countryName(r.country),
+        // The REST handler answered the code in both keys.
+        country_name: r.country,
         requests: r.requests,
         bandwidth: r.bandwidth,
       })),

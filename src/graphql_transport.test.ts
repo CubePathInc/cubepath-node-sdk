@@ -246,6 +246,12 @@ describe('CDN metrics over GraphQL', () => {
     expect(series.data[0].response_time_p50_ms).toBeNull();
   });
 
+  it('answers the country code in country_name, not a display name (F11-R-02)', async () => {
+    mockFetch({ data: { cdnTopCountries: [{ country: 'ES', requests: 3, bandwidth: 4 }] } });
+    const r: any = await client().cdn.getMetrics('z1', 'top-countries');
+    expect(r.data).toEqual([{ country_code: 'ES', country_name: 'ES', requests: 3, bandwidth: 4 }]);
+  });
+
   it('keeps a stale cache series sorted and sums hits and misses of the same bucket', async () => {
     mockFetch({
       data: {
