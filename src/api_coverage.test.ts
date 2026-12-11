@@ -50,22 +50,18 @@ describe('ManagedDatabasesService', () => {
     expect(calls[6].body).toEqual({ replicas: 3 });
   });
 
-  it('covers credentials, config and metrics', async () => {
+  it('covers credentials and config', async () => {
     const calls = mockFetch({});
     const md = client().managedDatabases;
     await md.getCredentials('m1');
     await md.rotateCredentials('m1');
     await md.getConfig('m1');
     await md.updateConfig('m1', { timeout: 300 });
-    await md.getMetrics('m1', { metrics: ['cpu', 'memory'], time_range: '24h' });
-    await md.getMetrics('m1');
     expect(routes(calls)).toEqual([
       'GET /managed-databases/m1/credentials',
       'POST /managed-databases/m1/credentials/rotate',
       'GET /managed-databases/m1/config',
       'PATCH /managed-databases/m1/config',
-      'GET /managed-databases/m1/metrics?metrics=cpu%2Cmemory&time_range=24h',
-      'GET /managed-databases/m1/metrics',
     ]);
     expect(calls[3].body).toEqual({ params: { timeout: 300 } });
   });

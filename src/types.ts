@@ -2787,15 +2787,16 @@ export interface UpdateManagedDatabaseConfigResponse {
 }
 
 export interface ManagedDatabaseMetricsParams {
-  /** Subset of connections, cpu, memory and replication_lag; default all. */
+  /** Series names of the engine (connections, cpu, memory, replication_lag_seconds...); default: the list of the engine. */
   metrics?: string[];
-  /** 1h (default), 24h, 7d, 30d... */
+  /** 1h (default), 3h, 6h, 12h, 24h, 3d, 7d or 30d. */
   time_range?: string;
 }
 
 export interface ManagedDatabaseMetrics {
   start: number;
   end: number;
+  step: number;
   metrics: Record<string, Array<[number, number]>>;
 }
 

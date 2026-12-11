@@ -426,4 +426,52 @@ describe('security, DDoS, Kubernetes and Object Storage over GraphQL', () => {
     mockFetch({ data: { objectStorageEventDeliveries: { available: false, deliveries: [] } } });
     await expect(client().objectStorage.listEventDeliveries('d1')).rejects.toMatchObject({ statusCode: 503 });
   });
+
+  describe('managed database metrics', () => {
+    const answer = {
+      data: {
+        managedDatabase: {
+          metrics: {
+            start: 1,
+            end: 2,
+            step: 30,
+            series: [
+              { name: 'up', unit: 'RATIO', points: [] },
+              { name: 'cpu', unit: 'RATIO', points: [{ ts: 1, value: 0.5 }] },
+            ],
+          },
+        },
+      },
+    };
+
+    it('sends the preset and the names as variables and keeps the REST shape', async () => {
+      const calls = mockFetch(answer, answer);
+      const md = client().managedDatabases;
+      const out = await md.getMetrics('m1');
+      expect(out).toEqual({ start: 1, end: 2, step: 30, metrics: { up: [], cpu: [[1, 0.5]] } });
+      await md.getMetrics('m1', { metrics: ['cpu'], time_range: '7d' });
+      expect(calls.map((x) => x.url)).toEqual(['https://api.test/graphql', 'https://api.test/graphql']);
+      expect(calls[0].body.variables).toEqual({ uuid: 'm1', range: 'H1' });
+      expect(calls[1].body.variables).toEqual({ uuid: 'm1', range: 'D7', metrics: ['cpu'] });
+    });
+
+    it('fails a range GraphQL has no enum for before any request, with no REST fallback', async () => {
+      const calls = mockFetch(answer);
+      await expect(client().managedDatabases.getMetrics('m1', { time_range: '2h' })).rejects.toMatchObject({
+        statusCode: 400,
+      });
+      expect(calls).toHaveLength(0);
+    });
+
+    it('maps an unknown instance, an unknown metric and a metrics outage to the errors of the client', async () => {
+      mockFetch({ data: { managedDatabase: null } });
+      await expect(client().managedDatabases.getMetrics('m1')).rejects.toMatchObject({ statusCode: 404 });
+      mockFetch({ status: 200, body: gqlError('BAD_USER_INPUT', {}, "Metric 'x' is not supported.") });
+      await expect(client().managedDatabases.getMetrics('m1', { metrics: ['x'] })).rejects.toMatchObject({
+        statusCode: 400,
+      });
+      mockFetch({ status: 200, body: gqlError('METRICS_UNAVAILABLE') });
+      await expect(client().managedDatabases.getMetrics('m1')).rejects.toMatchObject({ statusCode: 503 });
+    });
+  });
 });

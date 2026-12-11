@@ -1,4 +1,5 @@
 import { HttpClient } from '../client';
+import { managedDatabaseMetrics } from '../graphql_routes';
 import {
   DetailResponse,
   ManagedDatabase,
@@ -219,13 +220,8 @@ export class ManagedDatabasesService {
     return this.http.patch<UpdateManagedDatabaseConfigResponse>(`/managed-databases/${mdUUID}/config`, { params });
   }
 
+  /** Series of the instance (ManagedDatabase.metrics over GraphQL); the REST body shape: name to [unix time, value] pairs. */
   async getMetrics(mdUUID: string, params?: ManagedDatabaseMetricsParams): Promise<ManagedDatabaseMetrics> {
-    const query: Record<string, string> = {};
-    if (params?.metrics?.length) query.metrics = params.metrics.join(',');
-    if (params?.time_range) query.time_range = params.time_range;
-    return this.http.get<ManagedDatabaseMetrics>(
-      `/managed-databases/${mdUUID}/metrics`,
-      Object.keys(query).length ? query : undefined,
-    );
+    return managedDatabaseMetrics(this.http, mdUUID, params);
   }
 }

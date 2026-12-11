@@ -62,6 +62,7 @@ Reads of analytics and metrics go through `POST /graphql` with the same client, 
 | `cdn.securityAnalytics`, `cdn.securityTimeline` | `cdnSecurityTop`, `cdnSecurityTimeline` |
 | `ddosMitigation.traffic.capture`, `.stats` | `ddosTrafficCapture`, `ddosTrafficStats` |
 | `kubernetes.getMetrics`, `.getNodeMetrics` | `kubernetesCluster { metrics, nodes { metrics } }` |
+| `managedDatabases.getMetrics` | `managedDatabase { metrics }` (`time_range` is one of `1h 3h 6h 12h 24h 3d 7d 30d`, another value is a 400 without a request; an unknown metric name is a 400 from the server; with the metrics store down it is a 503 where REST answered empty series; the answer now carries `step`) |
 | `objectStorage.listEventDeliveries`, `.getUsage` | `objectStorageEventDeliveries`, `objectStorageUsage` |
 
 A GraphQL error is thrown as a `CubePathError` with the status the REST route used: `BAD_USER_INPUT` 400, `UNAUTHENTICATED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `RATE_LIMITED` 429 (retried like a 429; `retryAfter` in seconds), `METRICS_UNAVAILABLE` 503, `INTERNAL_ERROR` 500. `err.code` and `err.reason` carry `extensions.code` and `extensions.reason`. There is no fallback to the REST routes.

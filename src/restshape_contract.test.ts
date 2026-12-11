@@ -88,6 +88,11 @@ function invoke(id: string): Promise<unknown> {
       return c.kubernetes.getMetrics(segs[1], q.time_range);
     case 'kubernetes-node-metrics':
       return c.kubernetes.getNodeMetrics(segs[1], segs[3], q.time_range);
+    case 'managed-database-metrics':
+      return c.managedDatabases.getMetrics(segs[1], {
+        metrics: String(q.metrics).split(','),
+        time_range: q.time_range,
+      });
     case 'object-storage-event-deliveries':
       return c.objectStorage.listEventDeliveries(segs[2], q);
     case 'object-storage-usage':
@@ -99,8 +104,8 @@ function invoke(id: string): Promise<unknown> {
 describe('REST shape fixtures', () => {
   afterEach(() => jest.restoreAllMocks());
 
-  it('has the 32 routes of the node SDK', () => {
-    expect(index.routes).toHaveLength(32);
+  it('has the 33 routes of the node SDK', () => {
+    expect(index.routes).toHaveLength(33);
   });
 
   for (const route of index.routes) {

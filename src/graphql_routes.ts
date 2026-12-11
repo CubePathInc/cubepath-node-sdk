@@ -13,6 +13,8 @@ import {
   KubernetesMetrics,
   KubernetesMetricsTimeRange,
   ListObjectStorageEventDeliveriesParams,
+  ManagedDatabaseMetrics,
+  ManagedDatabaseMetricsParams,
   ObjectStorageEventDeliveries,
   ObjectStorageEventDelivery,
   ObjectStorageUsage,
@@ -509,4 +511,29 @@ export async function objectStorageEventDeliveries(
   }));
   const full = deliveries.length > 0 && deliveries.length >= limit;
   return { deliveries, next_before: full ? deliveries[deliveries.length - 1].ts_ms : null };
+}
+
+// ── Managed database metrics ───────────────────────────────────────────────
+
+/** GET /managed-databases/{uuid}/metrics over GraphQL (ManagedDatabase.metrics). */
+export async function managedDatabaseMetrics(
+  http: HttpClient,
+  mdUUID: string,
+  params?: ManagedDatabaseMetricsParams,
+): Promise<ManagedDatabaseMetrics> {
+  const data = await http.graphql<{ managedDatabase: Row | null }>(
+    `query ManagedDatabaseMetrics($uuid: ID!, $range: TimeRange!, $metrics: [String!]) {
+  managedDatabase(uuid: $uuid) {
+    metrics(range: $range, metrics: $metrics) { start end step ${SERIES} }
+  }
+}`,
+    defined({
+      uuid: mdUUID,
+      range: k8sRange((params?.time_range || undefined) as KubernetesMetricsTimeRange | undefined),
+      metrics: params?.metrics?.length ? params.metrics : undefined,
+    }),
+  );
+  if (!data?.managedDatabase) throw new CubePathError(404, 'Not Found', `Managed database ${mdUUID} not found`);
+  const m = data.managedDatabase.metrics;
+  return { start: m.start, end: m.end, step: m.step, metrics: toPairs(m.series) };
 }
