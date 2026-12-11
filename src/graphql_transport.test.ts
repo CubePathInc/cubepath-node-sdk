@@ -332,8 +332,38 @@ describe('security, DDoS, Kubernetes and Object Storage over GraphQL', () => {
     expect(cap).toEqual({ start_time: '2026-12-01T09:00:00+00:00', end_time: '2026-12-01T09:05:00+00:00', total_logs: 0, logs: [] });
     const stats: any = await ddos.stats({ start_time: '2026-12-01T09:00:00Z', end_time: '2026-12-01T10:00:00Z', interval: '1h' });
     expect(calls[1].body.variables.filter.interval).toBe('H1');
-    expect(stats).toMatchObject({ edge_available: false, total_packets: 0, buckets: [] });
+    expect(stats).toMatchObject({ edge_available: false, total_packets: null, buckets: [] });
     await expect(ddos.stats({ start_time: '2026-12-01T09:00:00Z', end_time: '2026-12-01T10:00:00Z', interval: '2m' })).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('gives null totals and drops-as-dropped when the edge side is not available (C09)', async () => {
+    const stats = (edge: unknown) => ({
+      data: {
+        ddosTrafficStats: {
+          intervalSeconds: 60,
+          scrubber: [{ ts: 1796115600, passCount: 6000, dropCount: 600, passBytes: 600000, dropBytes: 60000 }],
+          edge,
+          buckets: [{ ts: 1796115600, passCount: 6000, droppedCount: 0, totalCount: 0, passBytes: 600000, droppedBytes: 0, totalBytes: 0 }],
+        },
+      },
+    });
+    mockFetch(stats(null), stats([{ ts: 1796115600, totalCount: 7200, totalBytes: 720000 }]));
+    const req = { start_time: '2026-12-01T10:00:00+01:00', end_time: '2026-12-01T10:01:00+01:00' };
+    const none: any = await client().ddosMitigation.traffic.stats(req);
+    expect(none).toMatchObject({ edge_available: false, total_packets: null, dropped_packets: 600, total_drop: 600 });
+    expect(none.buckets[0]).toMatchObject({
+      total_count: null,
+      total_bytes: null,
+      total_pps: null,
+      total_bps: null,
+      dropped_count: 600,
+      dropped_bytes: 60000,
+      dropped_pps: 10,
+      dropped_bps: 8000,
+    });
+    const some: any = await client().ddosMitigation.traffic.stats(req);
+    expect(some).toMatchObject({ edge_available: true, total_packets: 0 });
+    expect(some.buckets[0].total_count).toBe(0);
   });
 
   it('maps every time range of Kubernetes metrics and 404s on an unknown node or cluster', async () => {

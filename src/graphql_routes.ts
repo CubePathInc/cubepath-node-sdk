@@ -261,6 +261,9 @@ export async function ddosTrafficStats(http: HttpClient, req: DDoSTrafficStatsRe
   });
   const data = (await http.graphql<{ ddosTrafficStats: Row }>(STATS_QUERY, { filter })).ddosTrafficStats;
   const seconds: number = data.intervalSeconds;
+  // Without the edge side (edge null) REST gave null for everything the edge counts and let dropped fall back to
+  // what the scrubbers dropped.
+  const edgeAvailable = data.edge !== null && data.edge !== undefined;
   const scrubber = new Map<number, Row>((data.scrubber as Row[]).map((b) => [b.ts, b]));
   const rate = (n: number) => round(n / seconds, 2);
   const bits = (n: number) => round((n * 8) / seconds, 2);
@@ -271,28 +274,31 @@ export async function ddosTrafficStats(http: HttpClient, req: DDoSTrafficStatsRe
   const buckets = (data.buckets as Row[]).map((b) => {
     const s = scrubber.get(b.ts);
     const dropCount = s?.dropCount ?? 0;
+    const dropBytes = s?.dropBytes ?? 0;
+    const droppedCount = edgeAvailable ? b.droppedCount : dropCount;
+    const droppedBytes = edgeAvailable ? b.droppedBytes : dropBytes;
     totalPass += b.passCount;
     totalDrop += dropCount;
     totalPackets += b.totalCount;
-    droppedPackets += b.droppedCount;
+    droppedPackets += droppedCount;
     return {
       timestamp: isoOffsetSeconds(b.ts),
       pass_count: b.passCount,
       drop_count: dropCount,
       pass_bytes: b.passBytes,
-      drop_bytes: s?.dropBytes ?? 0,
+      drop_bytes: dropBytes,
       pass_pps: rate(b.passCount),
       drop_pps: rate(dropCount),
       pass_bps: bits(b.passBytes),
-      drop_bps: bits(s?.dropBytes ?? 0),
-      total_count: b.totalCount,
-      total_bytes: b.totalBytes,
-      total_pps: rate(b.totalCount),
-      total_bps: bits(b.totalBytes),
-      dropped_count: b.droppedCount,
-      dropped_bytes: b.droppedBytes,
-      dropped_pps: rate(b.droppedCount),
-      dropped_bps: bits(b.droppedBytes),
+      drop_bps: bits(dropBytes),
+      total_count: edgeAvailable ? b.totalCount : null,
+      total_bytes: edgeAvailable ? b.totalBytes : null,
+      total_pps: edgeAvailable ? rate(b.totalCount) : null,
+      total_bps: edgeAvailable ? bits(b.totalBytes) : null,
+      dropped_count: droppedCount,
+      dropped_bytes: droppedBytes,
+      dropped_pps: rate(droppedCount),
+      dropped_bps: bits(droppedBytes),
     };
   });
   return {
@@ -301,9 +307,9 @@ export async function ddosTrafficStats(http: HttpClient, req: DDoSTrafficStatsRe
     interval,
     total_pass: totalPass,
     total_drop: totalDrop,
-    total_packets: totalPackets,
+    total_packets: edgeAvailable ? totalPackets : null,
     dropped_packets: droppedPackets,
-    edge_available: data.edge !== null && data.edge !== undefined,
+    edge_available: edgeAvailable,
     buckets,
   } as unknown as DDoSTrafficStats;
 }
