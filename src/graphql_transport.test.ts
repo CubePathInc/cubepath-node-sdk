@@ -397,7 +397,8 @@ describe('security, DDoS, Kubernetes and Object Storage over GraphQL', () => {
       },
     });
     const m = await client().kubernetes.getNodeMetrics('k1', 'a');
-    expect(calls[0].body.query).not.toMatch(/CPU_USAGE|metrics:\s*\[/);
+    // All six, in the order of the REST VPS_METRICS, as the kubernetes-node-metrics fixture asks (not only CPU_USAGE).
+    expect(calls[0].body.query).toContain('metrics: [CPU_USAGE, DISK_READ, DISK_WRITE, NETWORK_RECEIVE, NETWORK_TRANSMIT, MEMORY_USAGE]');
     expect(Object.keys(m.metrics).sort()).toEqual(names.map((n) => `vps_${n}`).sort());
   });
 
