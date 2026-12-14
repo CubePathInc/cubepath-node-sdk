@@ -9,7 +9,7 @@ const DEFAULT_RETRY_WAIT_MAX = 30000;
 const MAX_RATE_LIMIT_WAIT = 30000;
 const DEFAULT_RATE_LIMIT = 10;
 const DEFAULT_TIMEOUT = 30000;
-const SDK_VERSION = '0.19.1';
+const SDK_VERSION = '0.20.0';
 /** Sent on every request, REST and GraphQL, whatever User-Agent the caller sets. */
 export const CLIENT_HEADER = `cubepath-node-sdk/${SDK_VERSION}`;
 
