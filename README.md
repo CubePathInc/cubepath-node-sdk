@@ -193,7 +193,26 @@ const task = await client.baremetal.deploy('project-id', {
   password: 'secure-password',
   ssh_key_ids: [12],
   os_name: 'debian-12',
+  billing_period: 'quarterly', // monthly (default), quarterly, semiannually, yearly: paid up front
 });
+
+// Each model of listModels(), pricing.get() lists the periods it is sold for.
+// price is the USD total of the WHOLE period; discount_percent is the saving against monthly.
+const { locations } = await client.baremetal.listModels();
+for (const m of locations[0].models) {
+  for (const p of m.prices ?? []) console.log(m.model_name, p.period, p.months, p.price, p.monthly_equivalent, p.discount_percent);
+}
+// discount_value / discount_type are deprecated (always 0 / "fixed").
+
+// Pay by bank transfer: nothing is charged, an unpaid invoice is created (due in 3 days) and the
+// server is delivered once the transfer arrives. The Idempotency-Key header is sent for you
+// (a random UUID unless you pass idempotencyKey; a retry with the same key returns the same order).
+const order = await client.baremetal.deploy(
+  'project-id',
+  { model_name: 'c1.metal.plus', location_name: 'us-hou-1', hostname: 'db-primary', password: 'secure-password', payment_method: 'bank_transfer', billing_period: 'yearly' },
+  { idempotencyKey: 'order-2026-12-14-db-primary' },
+);
+console.log(order.status, order.invoice_number, order.due_date, order.total, order.currency, order.bank_info);
 
 // Power actions
 await client.baremetal.power('baremetal-id', 'restart_metal');

@@ -378,7 +378,63 @@ export interface CreateBaremetalRequest {
   ssh_key_ids?: number[];
   os_name?: string;
   disk_layout_name?: string;
+  /** Months paid up front, renewed at the same period. Default `monthly`. Only the periods a model lists in `prices` are sold. */
+  billing_period?: BaremetalBillingPeriod;
+  /** `card` (default) or `bank_transfer` (unpaid invoice due in 3 days, server delivered once paid; needs an Idempotency-Key). */
+  payment_method?: BaremetalPaymentMethod;
 }
+
+export type BaremetalBillingPeriod = 'monthly' | 'quarterly' | 'semiannually' | 'yearly';
+
+export type BaremetalPaymentMethod = 'card' | 'bank_transfer';
+
+/** Options of `baremetal.deploy`. */
+export interface BaremetalDeployOptions {
+  /**
+   * Idempotency-Key header. Mandatory for `bank_transfer` orders: when omitted, the SDK generates a random UUID
+   * for that call. Pass your own to make a retry return the same order. Not sent for card orders unless given.
+   */
+  idempotencyKey?: string;
+}
+
+/** One billing period of a bare metal model. `price` is the USD total of the WHOLE period. */
+export interface BaremetalPeriodPrice {
+  period: BaremetalBillingPeriod;
+  months: number;
+  price: number;
+  setup_fee: number;
+  monthly_equivalent: number;
+  /** Saving against paying monthly; 0 for monthly. */
+  discount_percent: number;
+}
+
+/** Bank details of an invoice, same shape as `bank_info` of GET /invoices. */
+export type BaremetalBankInfo = Record<string, unknown>;
+
+/** Extra fields of the answer of a deploy paid by bank transfer (`status` is `awaiting_payment`). */
+export interface BaremetalDeployBankTransferFields {
+  status?: string;
+  payment_method?: string;
+  hostname?: string;
+  model?: string;
+  location?: string;
+  billing_period?: BaremetalBillingPeriod;
+  period_months?: number;
+  setup_fee?: number;
+  period_price?: number;
+  monthly_price?: number;
+  addons_period?: number;
+  addons_setup?: number;
+  total?: number;
+  currency?: string;
+  invoice_number?: string;
+  due_date?: string;
+  /** Bank details; null when no bank account is configured. */
+  bank_info?: BaremetalBankInfo | null;
+}
+
+/** Answer of `baremetal.deploy`: the task, plus the invoice fields when paid by bank transfer. */
+export type BaremetalDeployResponse = TaskResponse & BaremetalDeployBankTransferFields;
 
 export interface UpdateBaremetalRequest {
   hostname?: string;
@@ -458,8 +514,12 @@ export interface BaremetalOSOption {
 export interface BaremetalModelOption {
   model_name: string;
   price: number;
+  /** @deprecated Always 0.0; the discount of a longer period is `prices[].discount_percent`. */
   discount_value: number;
+  /** @deprecated Always `fixed`; meaningless now. */
   discount_type?: string | null;
+  /** Billing periods the model is sold for, ordered by months. A period is sold only if its row exists. */
+  prices?: BaremetalPeriodPrice[];
   cpu: string;
   cpu_specs: string;
   cpu_bench?: number | null;
@@ -1587,6 +1647,12 @@ export interface BaremetalModelPrice {
   port: string;
   price: number;
   setup: number;
+  /** Billing periods the model is sold for. A period is sold only if its row exists. */
+  prices?: BaremetalPeriodPrice[];
+  /** @deprecated Always 0.0; see prices[].discount_percent. */
+  discount_value?: number;
+  /** @deprecated Always `fixed`. */
+  discount_type?: string | null;
   stock_available: boolean;
 }
 

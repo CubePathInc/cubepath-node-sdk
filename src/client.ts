@@ -58,7 +58,7 @@ export class HttpClient {
     path: string,
     body?: unknown,
     query?: Record<string, string>,
-    opts?: { noRetry?: boolean },
+    opts?: { noRetry?: boolean; headers?: Record<string, string> },
   ): Promise<T> {
     await this.throttle();
     const maxRetries = opts?.noRetry ? 0 : this.maxRetries;
@@ -73,6 +73,7 @@ export class HttpClient {
       'Authorization': `Bearer ${this.apiKey}`,
       'User-Agent': this.userAgent,
       'Accept': 'application/json',
+      ...(opts?.headers ?? {}),
     };
     // A FormData body (file uploads) is sent as multipart: fetch sets its Content-Type.
     const isForm = body instanceof FormData;
@@ -140,7 +141,12 @@ export class HttpClient {
     return this.request<T>('GET', path, undefined, query);
   }
 
-  post<T>(path: string, body?: unknown, query?: Record<string, string>, opts?: { noRetry?: boolean }): Promise<T> {
+  post<T>(
+    path: string,
+    body?: unknown,
+    query?: Record<string, string>,
+    opts?: { noRetry?: boolean; headers?: Record<string, string> },
+  ): Promise<T> {
     return this.request<T>('POST', path, body, query, opts);
   }
 

@@ -1,11 +1,11 @@
 import { HttpClient } from '../client';
+import { randomUUID } from 'crypto';
 import { CubePathError } from '../errors';
 import {
   Baremetal,
   CreateBaremetalRequest,
   UpdateBaremetalRequest,
   ReinstallBaremetalRequest,
-  TaskResponse,
   RescueResponse,
   BMCSensors,
   IPMISession,
@@ -15,14 +15,27 @@ import {
   DetailResponse,
   BaremetalOSOption,
   BaremetalModelsResponse,
+  BaremetalDeployOptions,
+  BaremetalDeployResponse,
 } from '../types';
 import { BaremetalRef, baremetalMatches, baremetalRef } from '../baremetal_ref';
 
 export class BaremetalService {
   constructor(private readonly http: HttpClient) {}
 
-  async deploy(projectId: string, req: CreateBaremetalRequest): Promise<TaskResponse> {
-    return this.http.post<TaskResponse>(`/baremetal/deploy/${projectId}`, req);
+  /**
+   * Order a server. With `payment_method: 'bank_transfer'` nothing is charged: the answer carries the unpaid
+   * invoice (`status: 'awaiting_payment'`, `invoice_number`, `due_date`, `total`, `bank_info`) and the Idempotency-Key
+   * header is sent (`opts.idempotencyKey`, or a random UUID generated for the call).
+   */
+  async deploy(projectId: string, req: CreateBaremetalRequest, opts?: BaremetalDeployOptions): Promise<BaremetalDeployResponse> {
+    const key = opts?.idempotencyKey || (req.payment_method === 'bank_transfer' ? randomUUID() : undefined);
+    return this.http.post<BaremetalDeployResponse>(
+      `/baremetal/deploy/${projectId}`,
+      req,
+      undefined,
+      key ? { headers: { 'Idempotency-Key': key } } : undefined,
+    );
   }
 
   async list(): Promise<ProjectResponse[]> {
