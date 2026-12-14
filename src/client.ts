@@ -11,6 +11,41 @@ const DEFAULT_RATE_LIMIT = 10;
 const DEFAULT_TIMEOUT = 30000;
 const SDK_VERSION = '0.19.0';
 
+/* eslint-disable no-control-regex */
+const FORBIDDEN_PATH_CHARS = /[#\\\s\u0000-\u001f\u007f]/;
+// An encoded space (%20) is a legitimate id character, so whitespace is only refused as typed.
+const FORBIDDEN_DECODED_CHARS = /[#\\\u0000-\u001f\u007f]/;
+/* eslint-enable no-control-regex */
+
+function safeDecode(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * Refuses request paths that could reach another endpoint: no leading "/", "." or ".." segments
+ * (also percent-encoded), or "#", backslash, whitespace and control characters (also encoded).
+ * A query string after the first "?" is not checked.
+ */
+export function validatePath(path: string): void {
+  const pathPart = path.split('?', 1)[0];
+  if (!pathPart.startsWith('/')) {
+    throw new Error(`invalid request path ${JSON.stringify(path)}: must start with '/'`);
+  }
+  for (const segment of pathPart.split('/')) {
+    const decoded = safeDecode(segment);
+    if (decoded === '.' || decoded === '..') {
+      throw new Error(`invalid request path ${JSON.stringify(path)}: '.' and '..' segments are not allowed`);
+    }
+  }
+  if (FORBIDDEN_PATH_CHARS.test(pathPart) || FORBIDDEN_DECODED_CHARS.test(safeDecode(pathPart))) {
+    throw new Error(`invalid request path ${JSON.stringify(path)}: contains a forbidden character`);
+  }
+}
+
 export class HttpClient {
   private readonly apiKey: string;
   private readonly baseURL: string;
@@ -60,6 +95,7 @@ export class HttpClient {
     query?: Record<string, string>,
     opts?: { noRetry?: boolean; headers?: Record<string, string> },
   ): Promise<T> {
+    validatePath(path);
     await this.throttle();
     const maxRetries = opts?.noRetry ? 0 : this.maxRetries;
 

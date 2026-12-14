@@ -1,4 +1,5 @@
 import { CubePathError } from '../errors';
+import { validatePath } from '../client';
 import {
   ChatCompletionRequest,
   ChatCompletionResponse,
@@ -30,6 +31,7 @@ export class AIGatewayService {
   }
 
   async *chatCompletionStream(req: ChatCompletionRequest): AsyncGenerator<ChatCompletionChunk> {
+    validatePath('/chat/completions');
     const url = `${this.baseURL}/chat/completions`;
 
     const response = await fetch(url, {
@@ -94,6 +96,7 @@ export class AIGatewayService {
 
   // Private helper to make requests against the AI Gateway base URL
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    validatePath(path);
     const url = `${this.baseURL}${path}`;
 
     const response = await fetch(url, {
