@@ -9,7 +9,7 @@ const DEFAULT_RETRY_WAIT_MAX = 30000;
 const MAX_RATE_LIMIT_WAIT = 30000;
 const DEFAULT_RATE_LIMIT = 10;
 const DEFAULT_TIMEOUT = 30000;
-const SDK_VERSION = '0.19.0';
+const SDK_VERSION = '0.19.1';
 
 /* eslint-disable no-control-regex */
 const FORBIDDEN_PATH_CHARS = /[#\\\s\u0000-\u001f\u007f]/;
