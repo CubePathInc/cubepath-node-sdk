@@ -101,6 +101,7 @@ describe('Baremetal billing periods', () => {
   it('parses the bank transfer answer', async () => {
     mockFetch(order);
     const res = await client().baremetal.deploy('p1', { ...req, payment_method: 'bank_transfer', billing_period: 'quarterly' });
+    expect(res.task_id).toBe('77');
     expect(res.status).toBe('awaiting_payment');
     expect(res.invoice_number).toBe('INV-1');
     expect(res.due_date).toBe('2026-12-17');

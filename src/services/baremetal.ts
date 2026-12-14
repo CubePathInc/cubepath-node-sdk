@@ -30,12 +30,17 @@ export class BaremetalService {
    */
   async deploy(projectId: string, req: CreateBaremetalRequest, opts?: BaremetalDeployOptions): Promise<BaremetalDeployResponse> {
     const key = opts?.idempotencyKey || (req.payment_method === 'bank_transfer' ? randomUUID() : undefined);
-    return this.http.post<BaremetalDeployResponse>(
+    const res = await this.http.post<BaremetalDeployResponse>(
       `/baremetal/deploy/${projectId}`,
       req,
       undefined,
       key ? { headers: { 'Idempotency-Key': key } } : undefined,
     );
+    // The bank transfer answer sends task_id as a number; TaskResponse types it as a string.
+    if (res && typeof (res as { task_id?: unknown }).task_id === 'number') {
+      res.task_id = String(res.task_id);
+    }
+    return res;
   }
 
   async list(): Promise<ProjectResponse[]> {
