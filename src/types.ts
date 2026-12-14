@@ -3308,6 +3308,8 @@ export type CloudAlertTargetType =
   | 'load_balancer'
   | 'nat_gateway'
   | 'cdn_zone'
+  // `string & {}` keeps the literals above in editor autocompletion while accepting any other string.
+  // eslint-disable-next-line @typescript-eslint/ban-types
   | (string & {});
 /** Signal of the target: a `key` of `cloudAlerts.catalog()` for its target type (for example `cpu`). */
 export type CloudAlertMetric = string;
