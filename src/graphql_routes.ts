@@ -1,4 +1,4 @@
-import { HttpClient } from './client';
+import { GraphQLError, HttpClient } from './client';
 import { CubePathError } from './errors';
 import {
   CDNSecurityAnalyticsParams,
@@ -362,14 +362,34 @@ export async function kubernetesMetrics(
   return { start: m.start, end: m.end, step: m.step, metrics: toPairs(m.series) };
 }
 
-/** GET /kubernetes/{uuid}/nodes/{name}/metrics over GraphQL. */
+/**
+ * True for the refusal of the server of another node than `nodeName` (a failed or suspended VPS is
+ * FORBIDDEN on KubernetesNode.vps): the query reads every node, the caller asked for one, and the
+ * REST route never looked at the other servers. The refusal of the node asked for is kept.
+ */
+export function otherNodeVpsRefusal(error: GraphQLError, data: { kubernetesCluster?: Row | null } | undefined, nodeName: string): boolean {
+  const p = error.path ?? [];
+  if (error.extensions?.code !== 'FORBIDDEN' || p.length !== 4) return false;
+  if (p[0] !== 'kubernetesCluster' || p[1] !== 'nodes' || typeof p[2] !== 'number' || p[3] !== 'vps') return false;
+  const node = (data?.kubernetesCluster?.nodes as Row[] | undefined)?.[p[2]];
+  return node !== undefined && node !== null && node.name !== nodeName;
+}
+
+/**
+ * GET /kubernetes/{uuid}/nodes/{name}/metrics over GraphQL. The public schema has no way to ask for one
+ * node, so the query reads the series of every node of the cluster and keeps the one asked for. The
+ * series budget of a request (24000 points) is charged per node: 1080 points a node for 1h and 2700
+ * for 3h or more. With more than 8 nodes, 3h to 30d is refused with QUERY_TOO_COMPLEX (400) and 1h
+ * still answers; with more than 22 nodes every range is refused.
+ */
 export async function kubernetesNodeMetrics(
   http: HttpClient,
   clusterUUID: string,
   nodeName: string,
   range?: KubernetesMetricsTimeRange,
 ): Promise<KubernetesMetrics> {
-  const data = await http.graphql<{ kubernetesCluster: Row | null }>(
+  type NodeData = { kubernetesCluster: Row | null };
+  const data = await http.graphql<NodeData>(
     `query KubernetesNodeMetrics($uuid: ID!, $range: TimeRange!) {
   kubernetesCluster(uuid: $uuid) {
     nodes {
@@ -381,6 +401,7 @@ export async function kubernetesNodeMetrics(
   }
 }`,
     { uuid: clusterUUID, range: k8sRange(range) },
+    (error, partial) => otherNodeVpsRefusal(error, partial, nodeName),
   );
   if (!data?.kubernetesCluster) throw new CubePathError(404, 'Not Found', `Cluster ${clusterUUID} not found`);
   const node = (data.kubernetesCluster.nodes as Row[]).find((n) => n.name === nodeName);

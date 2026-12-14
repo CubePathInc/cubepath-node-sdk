@@ -144,7 +144,11 @@ export class KubernetesService {
     return kubernetesMetrics(this.http, clusterUUID, timeRange);
   }
 
-  /** Series of one node, by its Kubernetes node name. */
+  /**
+   * Series of one node, by its Kubernetes node name. It reads every node of the cluster in one
+   * request: with more than 8 nodes, 3h to 30d is refused with a 400 (QUERY_TOO_COMPLEX) and 1h
+   * still answers; with more than 22 nodes every range is refused.
+   */
   async getNodeMetrics(
     clusterUUID: string,
     nodeName: string,

@@ -25,8 +25,9 @@ const GRAPHQL_STATUS: Record<string, number> = {
   METRICS_UNAVAILABLE: 503,
 };
 
-interface GraphQLError {
+export interface GraphQLError {
   message: string;
+  path?: Array<string | number>;
   extensions?: { code?: string; reason?: string; retryAfterMs?: number; [key: string]: unknown };
 }
 
@@ -240,13 +241,20 @@ export class HttpClient {
    * 500), so CubePathError.isNotFound and the other helpers keep working; `detail` is the
    * message of the error and `reason` its extensions.reason. A RATE_LIMITED answer is retried
    * after retryAfterMs like a 429 is, up to maxRetries, unless the wait is over 30 s.
+   * `ignore` lets a caller drop the errors of fields it did not need (it sees each error and the
+   * partial data); when every error is dropped the partial data is returned.
    */
-  async graphql<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
+  async graphql<T>(
+    query: string,
+    variables?: Record<string, unknown>,
+    ignore?: (error: GraphQLError, data: T | undefined) => boolean,
+  ): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       const res = await this.request<{ data?: T; errors?: GraphQLError[] }>('POST', '/graphql', { query, variables });
-      if (!res?.errors?.length) return res?.data as T;
+      const errors = ignore ? (res?.errors ?? []).filter((e) => !ignore(e, res?.data ?? undefined)) : res?.errors ?? [];
+      if (!errors.length) return res?.data as T;
 
-      const first = res.errors.find((e) => e.extensions?.code && GRAPHQL_STATUS[e.extensions.code]) ?? res.errors[0];
+      const first = errors.find((e) => e.extensions?.code && GRAPHQL_STATUS[e.extensions.code]) ?? errors[0];
       const code = first.extensions?.code;
       const status = (code && GRAPHQL_STATUS[code]) || 400;
       const waitMs = status === 429 ? first.extensions?.retryAfterMs : undefined;
@@ -254,7 +262,7 @@ export class HttpClient {
         await new Promise((resolve) => setTimeout(resolve, waitMs ?? this.calculateBackoff(attempt)));
         continue;
       }
-      const detail = res.errors.map((e) => e.message).join('; ');
+      const detail = errors.map((e) => e.message).join('; ');
       const retryAfter = status === 429 && waitMs !== undefined ? Math.max(1, Math.ceil(waitMs / 1000)) : undefined;
       throw new CubePathError(status, 'GraphQL error', detail, retryAfter, first.extensions?.reason, code);
     }

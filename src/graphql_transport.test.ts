@@ -402,6 +402,54 @@ describe('security, DDoS, Kubernetes and Object Storage over GraphQL', () => {
     expect(Object.keys(m.metrics).sort()).toEqual(names.map((n) => `vps_${n}`).sort());
   });
 
+  const k8sNode = (name: string, vps: unknown = null) => ({
+    name,
+    allocatable: { cpuM: 1000 },
+    metrics: { start: 1, end: 2, step: 3, series: [{ name: 'ready', unit: 'RATIO', points: [{ ts: 1, value: 1 }] }] },
+    vps,
+  });
+  const refusal = (index: number) => ({
+    message: 'This VPS is suspended',
+    path: ['kubernetesCluster', 'nodes', index, 'vps'],
+    extensions: { code: 'FORBIDDEN' },
+  });
+
+  it('reads a node when the server of another node is refused (failed or suspended VPS)', async () => {
+    const vps = { metrics: { series: [{ name: 'cpu_usage', unit: 'RATIO', points: [{ ts: 1, value: 0.5 }] }] } };
+    mockFetch({ data: { kubernetesCluster: { nodes: [k8sNode('a'), k8sNode('b', vps)] } }, errors: [refusal(0)] });
+    const m = await client().kubernetes.getNodeMetrics('k1', 'b');
+    expect(m.metrics.ready).toEqual([[1, 1]]);
+    expect(m.metrics.vps_cpu_usage).toEqual([[1, 0.5]]);
+  });
+
+  it('keeps the refusal of the server of the node asked for, and any other error', async () => {
+    const data = { kubernetesCluster: { nodes: [k8sNode('a'), k8sNode('b')] } };
+    mockFetch({ data, errors: [refusal(0)] });
+    await expect(client().kubernetes.getNodeMetrics('k1', 'a')).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+    mockFetch({ data, errors: [refusal(0), { message: 'down', path: ['kubernetesCluster', 'nodes', 0, 'metrics'], extensions: { code: 'METRICS_UNAVAILABLE' } }] });
+    await expect(client().kubernetes.getNodeMetrics('k1', 'b')).rejects.toMatchObject({ statusCode: 503 });
+  });
+
+  it('answers 400 QUERY_TOO_COMPLEX for 30d on a cluster of 9 nodes (budget of 24000 points, 2700 a node)', async () => {
+    // What the server answers when the ninth node goes over the budget: the null bubbles up to the cluster.
+    const calls = mockFetch({
+      data: { kubernetesCluster: null },
+      errors: [
+        {
+          message: 'Query exceeds the metrics budget of 200 series-equivalents per request; ask for fewer resources, fewer metrics or a shorter range.',
+          path: ['kubernetesCluster', 'nodes', 8, 'vps', 'metrics'],
+          extensions: { code: 'QUERY_TOO_COMPLEX' },
+        },
+      ],
+    });
+    const err = await client().kubernetes.getNodeMetrics('k1', 'worker-1', '30d').catch((e) => e);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body.variables).toEqual({ uuid: 'k1', range: 'D30' });
+    expect(err).toBeInstanceOf(CubePathError);
+    expect(err).toMatchObject({ statusCode: 400, code: 'QUERY_TOO_COMPLEX' });
+    expect(err.detail).toContain('shorter range');
+  });
+
   it('pages the deliveries with next_before and names the buckets once per page', async () => {
     const delivery = (ts: number) => ({
       tsMs: ts, eventId: 'e', deliveryId: 'd', eventType: 't', bucketUuid: 'b1', ruleUuid: 'r', objectKey: 'k',
