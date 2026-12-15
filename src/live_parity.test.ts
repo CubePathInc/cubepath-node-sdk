@@ -1,7 +1,8 @@
 /**
  * Parity with answers of the live API: for each call recorded in src/__fixtures__/live, the method given the GraphQL
- * answer returns what the REST route answered for the same window, less `domain` and the `from`/`to` of the series
- * (the README section "GraphQL" lists them as not given back).
+ * answer returns what the REST route answered for the same window, less `domain` and the `from`/`to` of the series, and
+ * `retention_days` and `visitor_data_visible` of the security analytics (the README section "GraphQL" lists them as not
+ * given back).
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -44,6 +45,30 @@ describe('live answers of 2026-12-15', () => {
       expect(out).toEqual(rest);
       expect(calls).toHaveLength(1);
       expect(calls[0].body.variables).toMatchObject({ zoneUuid: ZONE, minutes: req.query.minutes });
+    });
+  }
+});
+
+describe('security analytics labels of 2026-12-15', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  // REST labelled the rows by rule with the managed protections (attack_live is "Under attack", bf_js "Bot protection:
+  // browser signals"...) where the SDK gave the key; the service now gives that label as displayLabel.
+  for (const [id, by] of [
+    ['cdn-security-analytics-rule', 'rule'],
+    ['cdn-security-analytics-reason', 'reason'],
+  ] as const) {
+    it(`${id}: the REST answer, from one GraphQL request`, async () => {
+      const req = read(id, 'request.json');
+      const calls = answer(read(id, 'graphql.response.json'));
+      const out = await client().cdn.securityAnalytics(ZONE, by, { minutes: req.query.minutes });
+
+      const rest = read(id, 'rest.response.json');
+      for (const key of ['domain', 'retention_days', 'visitor_data_visible']) delete rest[key];
+      expect(out).toEqual(rest);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].body.variables).toEqual({ zoneUuid: ZONE, minutes: req.query.minutes, by: by.toUpperCase(), limit: 20 });
+      expect(calls[0].body.query).toContain('displayLabel');
     });
   }
 });

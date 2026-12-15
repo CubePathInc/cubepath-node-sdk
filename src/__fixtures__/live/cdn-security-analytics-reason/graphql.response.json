@@ -1,0 +1,166 @@
+{
+  "data": {
+    "cdnSecurityTop": [
+      {
+        "key": "rate_limit",
+        "label": "rate_limit",
+        "displayLabel": "rate_limit",
+        "events": 1822172,
+        "blocked": 0,
+        "challenged": 0,
+        "monitored": 0,
+        "rateLimited": 1822172
+      },
+      {
+        "key": "invalid_method",
+        "label": "invalid_method",
+        "displayLabel": "invalid_method",
+        "events": 60175,
+        "blocked": 60175,
+        "challenged": 0,
+        "monitored": 0,
+        "rateLimited": 0
+      },
+      {
+        "key": "js_challenge",
+        "label": "js_challenge",
+        "displayLabel": "js_challenge",
+        "events": 25036,
+        "blocked": 0,
+        "challenged": 25036,
+        "monitored": 0,
+        "rateLimited": 0
+      },
+      {
+        "key": "bot_js_score",
+        "label": "bot_js_score",
+        "displayLabel": "Browser signals scored low",
+        "events": 6171,
+        "blocked": 38,
+        "challenged": 0,
+        "monitored": 6133,
+        "rateLimited": 0
+      },
+      {
+        "key": "empty_ua",
+        "label": "empty_ua",
+        "displayLabel": "empty_ua",
+        "events": 4274,
+        "blocked": 4274,
+        "challenged": 0,
+        "monitored": 0,
+        "rateLimited": 0
+      },
+      {
+        "key": "bad_path",
+        "label": "bad_path",
+        "displayLabel": "bad_path",
+        "events": 2550,
+        "blocked": 2550,
+        "challenged": 0,
+        "monitored": 0,
+        "rateLimited": 0
+      },
+      {
+        "key": "bot_tool_ua",
+        "label": "bot_tool_ua",
+        "displayLabel": "bot_tool_ua",
+        "events": 402,
+        "blocked": 32,
+        "challenged": 0,
+        "monitored": 370,
+        "rateLimited": 0
+      },
+      {
+        "key": "bot_no_score",
+        "label": "bot_no_score",
+        "displayLabel": "No browser signals after several pages",
+        "events": 310,
+        "blocked": 0,
+        "challenged": 0,
+        "monitored": 310,
+        "rateLimited": 0
+      },
+      {
+        "key": "waf",
+        "label": "waf",
+        "displayLabel": "waf",
+        "events": 191,
+        "blocked": 191,
+        "challenged": 0,
+        "monitored": 0,
+        "rateLimited": 0
+      },
+      {
+        "key": "bot_no_client_hints",
+        "label": "bot_no_client_hints",
+        "displayLabel": "bot_no_client_hints",
+        "events": 83,
+        "blocked": 13,
+        "challenged": 0,
+        "monitored": 70,
+        "rateLimited": 0
+      },
+      {
+        "key": "bot_no_accept_language",
+        "label": "bot_no_accept_language",
+        "displayLabel": "bot_no_accept_language",
+        "events": 20,
+        "blocked": 20,
+        "challenged": 0,
+        "monitored": 0,
+        "rateLimited": 0
+      },
+      {
+        "key": "blocked_asn",
+        "label": "blocked_asn",
+        "displayLabel": "blocked_asn",
+        "events": 5,
+        "blocked": 5,
+        "challenged": 0,
+        "monitored": 0,
+        "rateLimited": 0
+      },
+      {
+        "key": "bot_fake_crawler",
+        "label": "bot_fake_crawler",
+        "displayLabel": "bot_fake_crawler",
+        "events": 5,
+        "blocked": 3,
+        "challenged": 0,
+        "monitored": 2,
+        "rateLimited": 0
+      },
+      {
+        "key": "blocked_ip",
+        "label": "blocked_ip",
+        "displayLabel": "blocked_ip",
+        "events": 4,
+        "blocked": 4,
+        "challenged": 0,
+        "monitored": 0,
+        "rateLimited": 0
+      },
+      {
+        "key": "blocked_country",
+        "label": "blocked_country",
+        "displayLabel": "blocked_country",
+        "events": 3,
+        "blocked": 3,
+        "challenged": 0,
+        "monitored": 0,
+        "rateLimited": 0
+      },
+      {
+        "key": "bot_ja4_mismatch",
+        "label": "bot_ja4_mismatch",
+        "displayLabel": "Browser fingerprint does not match its User-Agent",
+        "events": 3,
+        "blocked": 0,
+        "challenged": 0,
+        "monitored": 3,
+        "rateLimited": 0
+      }
+    ]
+  }
+}

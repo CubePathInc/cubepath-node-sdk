@@ -1,0 +1,8 @@
+{
+  "method": "GET",
+  "path": "/cdn/zones/{zone}/security-analytics",
+  "query": {
+    "minutes": 43200,
+    "by": "reason"
+  }
+}

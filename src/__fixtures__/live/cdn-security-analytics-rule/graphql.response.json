@@ -1,0 +1,246 @@
+{
+  "data": {
+    "cdnSecurityTop": [
+      {
+        "key": "attack_live",
+        "label": "attack_live",
+        "displayLabel": "Under attack",
+        "resolvedRule": {
+          "kind": "system",
+          "uuid": null,
+          "name": "Under attack",
+          "type": null
+        },
+        "events": 1847185,
+        "blocked": 0,
+        "challenged": 25013,
+        "monitored": 0,
+        "rateLimited": 1822172
+      },
+      {
+        "key": "allow_methods",
+        "label": "allow_methods",
+        "displayLabel": "allow_methods",
+        "resolvedRule": {
+          "kind": "system",
+          "uuid": null,
+          "name": null,
+          "type": null
+        },
+        "events": 60175,
+        "blocked": 60175,
+        "challenged": 0,
+        "monitored": 0,
+        "rateLimited": 0
+      },
+      {
+        "key": "bf_js",
+        "label": "bf_js",
+        "displayLabel": "Bot protection: browser signals",
+        "resolvedRule": {
+          "kind": "system",
+          "uuid": null,
+          "name": "Bot protection: browser signals",
+          "type": null
+        },
+        "events": 6171,
+        "blocked": 38,
+        "challenged": 0,
+        "monitored": 6133,
+        "rateLimited": 0
+      },
+      {
+        "key": "bad_path",
+        "label": "bad_path",
+        "displayLabel": "bad_path",
+        "resolvedRule": {
+          "kind": "system",
+          "uuid": null,
+          "name": null,
+          "type": null
+        },
+        "events": 2550,
+        "blocked": 2550,
+        "challenged": 0,
+        "monitored": 0,
+        "rateLimited": 0
+      },
+      {
+        "key": "bf_tool",
+        "label": "bf_tool",
+        "displayLabel": "Bot protection: known scripting tool",
+        "resolvedRule": {
+          "kind": "system",
+          "uuid": null,
+          "name": "Bot protection: known scripting tool",
+          "type": null
+        },
+        "events": 414,
+        "blocked": 32,
+        "challenged": 12,
+        "monitored": 370,
+        "rateLimited": 0
+      },
+      {
+        "key": "bf_nojs",
+        "label": "bf_nojs",
+        "displayLabel": "Bot protection: no browser signals",
+        "resolvedRule": {
+          "kind": "system",
+          "uuid": null,
+          "name": "Bot protection: no browser signals",
+          "type": null
+        },
+        "events": 312,
+        "blocked": 0,
+        "challenged": 2,
+        "monitored": 310,
+        "rateLimited": 0
+      },
+      {
+        "key": "waf",
+        "label": "waf",
+        "displayLabel": "waf",
+        "resolvedRule": {
+          "kind": "system",
+          "uuid": null,
+          "name": null,
+          "type": null
+        },
+        "events": 191,
+        "blocked": 191,
+        "challenged": 0,
+        "monitored": 0,
+        "rateLimited": 0
+      },
+      {
+        "key": "bf_chr",
+        "label": "bf_chr",
+        "displayLabel": "Bot protection: browser without client hints",
+        "resolvedRule": {
+          "kind": "system",
+          "uuid": null,
+          "name": "Bot protection: browser without client hints",
+          "type": null
+        },
+        "events": 85,
+        "blocked": 13,
+        "challenged": 2,
+        "monitored": 70,
+        "rateLimited": 0
+      },
+      {
+        "key": "bf_nav",
+        "label": "bf_nav",
+        "displayLabel": "Bot protection: browser without Accept-Language",
+        "resolvedRule": {
+          "kind": "system",
+          "uuid": null,
+          "name": "Bot protection: browser without Accept-Language",
+          "type": null
+        },
+        "events": 20,
+        "blocked": 20,
+        "challenged": 0,
+        "monitored": 0,
+        "rateLimited": 0
+      },
+      {
+        "key": "bf_ja4",
+        "label": "bf_ja4",
+        "displayLabel": "Bot protection: browser fingerprint mismatch",
+        "resolvedRule": {
+          "kind": "system",
+          "uuid": null,
+          "name": "Bot protection: browser fingerprint mismatch",
+          "type": null
+        },
+        "events": 8,
+        "blocked": 0,
+        "challenged": 5,
+        "monitored": 3,
+        "rateLimited": 0
+      },
+      {
+        "key": "bf_fake",
+        "label": "bf_fake",
+        "displayLabel": "Bot protection: fake search crawler",
+        "resolvedRule": {
+          "kind": "system",
+          "uuid": null,
+          "name": "Bot protection: fake search crawler",
+          "type": null
+        },
+        "events": 7,
+        "blocked": 3,
+        "challenged": 2,
+        "monitored": 2,
+        "rateLimited": 0
+      },
+      {
+        "key": "ra1636bf9_blk",
+        "label": "ra1636bf9_blk",
+        "displayLabel": "ra1636bf9_blk",
+        "resolvedRule": {
+          "kind": "unknown",
+          "uuid": null,
+          "name": null,
+          "type": null
+        },
+        "events": 3,
+        "blocked": 3,
+        "challenged": 0,
+        "monitored": 0,
+        "rateLimited": 0
+      },
+      {
+        "key": "rf04fad7b_blk",
+        "label": "rf04fad7b_blk",
+        "displayLabel": "rf04fad7b_blk",
+        "resolvedRule": {
+          "kind": "unknown",
+          "uuid": null,
+          "name": null,
+          "type": null
+        },
+        "events": 3,
+        "blocked": 3,
+        "challenged": 0,
+        "monitored": 0,
+        "rateLimited": 0
+      },
+      {
+        "key": "r6adcf835_blk",
+        "label": "r6adcf835_blk",
+        "displayLabel": "r6adcf835_blk",
+        "resolvedRule": {
+          "kind": "unknown",
+          "uuid": null,
+          "name": null,
+          "type": null
+        },
+        "events": 2,
+        "blocked": 2,
+        "challenged": 0,
+        "monitored": 0,
+        "rateLimited": 0
+      },
+      {
+        "key": "r88c6d6d4_blk",
+        "label": "r88c6d6d4_blk",
+        "displayLabel": "r88c6d6d4_blk",
+        "resolvedRule": {
+          "kind": "unknown",
+          "uuid": null,
+          "name": null,
+          "type": null
+        },
+        "events": 2,
+        "blocked": 2,
+        "challenged": 0,
+        "monitored": 0,
+        "rateLimited": 0
+      }
+    ]
+  }
+}

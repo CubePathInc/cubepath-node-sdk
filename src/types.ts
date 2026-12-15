@@ -1098,6 +1098,10 @@ export interface CDNSecurityTimelineParams {
 
 export interface CDNSecurityTopRow {
   key: string;
+  /**
+   * By rule the name of the rule of the zone or of the protection of the platform (the key when it has none; a rule
+   * name is text the customer wrote), by reason the readable name of a few reasons, by asn the organization, else the key.
+   */
   label: string;
   events: number;
   blocked: number;

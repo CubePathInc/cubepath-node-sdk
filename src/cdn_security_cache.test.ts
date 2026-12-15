@@ -53,9 +53,23 @@ describe('CDN cache limits, bot protection and security', () => {
 
   it('ranks security events and returns the timeline over GraphQL', async () => {
     const calls = mockFetch(
-      { data: { cdnSecurityTop: [{ key: 'k', label: 'l', events: 10, blocked: 4, challenged: 3, monitored: 2, rateLimited: 1 }] } },
-      [],
-      [],
+      {
+        data: {
+          cdnSecurityTop: [
+            {
+              key: 'k',
+              label: 'k',
+              displayLabel: 'l',
+              resolvedRule: { kind: 'unknown', uuid: null, name: null, type: null },
+              events: 10,
+              blocked: 4,
+              challenged: 3,
+              monitored: 2,
+              rateLimited: 1,
+            },
+          ],
+        },
+      },
       { data: { cdnSecurityTimeline: [] } },
     );
     const r = await client().cdn.securityAnalytics('z1', 'rule', { minutes: 60, rule_uuid: '1A2B3C4D-0000-4000-8000-0123456789AB' });
@@ -74,9 +88,10 @@ describe('CDN cache limits, bot protection and security', () => {
         ],
       },
     });
-    expect(r.data[0].monitored).toBe(2);
+    expect(r.data[0]).toEqual({ key: 'k', label: 'l', events: 10, blocked: 4, challenged: 3, monitored: 2, rate_limited: 1 });
     const t = await client().cdn.securityTimeline('z1');
-    expect(calls[3].body.variables).toEqual({ zoneUuid: 'z1', minutes: 60, bucketSeconds: 300 });
+    expect(calls).toHaveLength(2);
+    expect(calls[1].body.variables).toEqual({ zoneUuid: 'z1', minutes: 60, bucketSeconds: 300 });
     expect(t).toEqual([]);
   });
 

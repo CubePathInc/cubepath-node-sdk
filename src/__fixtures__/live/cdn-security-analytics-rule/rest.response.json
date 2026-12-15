@@ -1,0 +1,145 @@
+{
+  "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f",
+  "domain": "cdn.example",
+  "period_minutes": 43200,
+  "by": "rule",
+  "retention_days": 30,
+  "visitor_data_visible": true,
+  "data": [
+    {
+      "key": "attack_live",
+      "label": "Under attack",
+      "events": 1847185,
+      "blocked": 0,
+      "challenged": 25013,
+      "monitored": 0,
+      "rate_limited": 1822172
+    },
+    {
+      "key": "allow_methods",
+      "label": "allow_methods",
+      "events": 60175,
+      "blocked": 60175,
+      "challenged": 0,
+      "monitored": 0,
+      "rate_limited": 0
+    },
+    {
+      "key": "bf_js",
+      "label": "Bot protection: browser signals",
+      "events": 6171,
+      "blocked": 38,
+      "challenged": 0,
+      "monitored": 6133,
+      "rate_limited": 0
+    },
+    {
+      "key": "bad_path",
+      "label": "bad_path",
+      "events": 2550,
+      "blocked": 2550,
+      "challenged": 0,
+      "monitored": 0,
+      "rate_limited": 0
+    },
+    {
+      "key": "bf_tool",
+      "label": "Bot protection: known scripting tool",
+      "events": 414,
+      "blocked": 32,
+      "challenged": 12,
+      "monitored": 370,
+      "rate_limited": 0
+    },
+    {
+      "key": "bf_nojs",
+      "label": "Bot protection: no browser signals",
+      "events": 312,
+      "blocked": 0,
+      "challenged": 2,
+      "monitored": 310,
+      "rate_limited": 0
+    },
+    {
+      "key": "waf",
+      "label": "waf",
+      "events": 191,
+      "blocked": 191,
+      "challenged": 0,
+      "monitored": 0,
+      "rate_limited": 0
+    },
+    {
+      "key": "bf_chr",
+      "label": "Bot protection: browser without client hints",
+      "events": 85,
+      "blocked": 13,
+      "challenged": 2,
+      "monitored": 70,
+      "rate_limited": 0
+    },
+    {
+      "key": "bf_nav",
+      "label": "Bot protection: browser without Accept-Language",
+      "events": 20,
+      "blocked": 20,
+      "challenged": 0,
+      "monitored": 0,
+      "rate_limited": 0
+    },
+    {
+      "key": "bf_ja4",
+      "label": "Bot protection: browser fingerprint mismatch",
+      "events": 8,
+      "blocked": 0,
+      "challenged": 5,
+      "monitored": 3,
+      "rate_limited": 0
+    },
+    {
+      "key": "bf_fake",
+      "label": "Bot protection: fake search crawler",
+      "events": 7,
+      "blocked": 3,
+      "challenged": 2,
+      "monitored": 2,
+      "rate_limited": 0
+    },
+    {
+      "key": "ra1636bf9_blk",
+      "label": "ra1636bf9_blk",
+      "events": 3,
+      "blocked": 3,
+      "challenged": 0,
+      "monitored": 0,
+      "rate_limited": 0
+    },
+    {
+      "key": "rf04fad7b_blk",
+      "label": "rf04fad7b_blk",
+      "events": 3,
+      "blocked": 3,
+      "challenged": 0,
+      "monitored": 0,
+      "rate_limited": 0
+    },
+    {
+      "key": "r6adcf835_blk",
+      "label": "r6adcf835_blk",
+      "events": 2,
+      "blocked": 2,
+      "challenged": 0,
+      "monitored": 0,
+      "rate_limited": 0
+    },
+    {
+      "key": "r88c6d6d4_blk",
+      "label": "r88c6d6d4_blk",
+      "events": 2,
+      "blocked": 2,
+      "challenged": 0,
+      "monitored": 0,
+      "rate_limited": 0
+    }
+  ]
+}

@@ -282,21 +282,71 @@ describe('security, DDoS, Kubernetes and Object Storage over GraphQL', () => {
     ]);
   });
 
-  it('names the rows by rule with the rules of the zone and by reason with the label table (C12)', async () => {
-    const row = (key: string) => ({ key, label: key, events: 1, blocked: 1, challenged: 0, monitored: 0, rateLimited: 0 });
+  it('labels the rows with the displayLabel of the service, in one GraphQL request and no REST read (C12)', async () => {
+    const none = { uuid: null, name: null, type: null };
+    const row = (key: string, displayLabel: string, resolvedRule?: unknown) => ({
+      key,
+      label: key,
+      displayLabel,
+      ...(resolvedRule ? { resolvedRule } : {}),
+      events: 1,
+      blocked: 1,
+      challenged: 0,
+      monitored: 0,
+      rateLimited: 0,
+    });
     const calls = mockFetch(
-      { data: { cdnSecurityTop: [row('r11112222'), row('r33334444aaaabbbbccccddddeeeeffff_blk'), row('r99990000'), row('system')] } },
-      [{ uuid: '11112222-0000-4000-8000-000000000001', name: 'Block bots' }],
-      [{ uuid: '33334444-aaaa-bbbb-cccc-ddddeeeeffff', name: 'WAF custom' }, { uuid: '99990000-0000-4000-8000-000000000001', name: 'A' }, { uuid: '99990000-0000-4000-8000-000000000002', name: 'B' }],
-      { data: { cdnSecurityTop: [row('rep_firehol'), row('blocked_ip')] } },
+      {
+        data: {
+          cdnSecurityTop: [
+            row('r11112222', 'Block bots', { kind: 'customer', uuid: '11112222-0000-4000-8000-000000000001', name: 'Block bots', type: 'firewall_ua' }),
+            row('attack_live', 'Under attack', { kind: 'system', uuid: null, name: 'Under attack', type: null }),
+            row('r99990000', 'r99990000', { kind: 'unknown', ...none }),
+            row('waf', 'waf', { kind: 'system', ...none }),
+            row('r12345678', 'r12345678', { kind: 'customer', uuid: '12345678-0000-4000-8000-000000000001', name: '', type: 'block' }),
+          ],
+        },
+      },
+      { data: { cdnSecurityTop: [row('rep_firehol', 'Listed by FireHOL level1'), row('blocked_ip', 'blocked_ip')] } },
+      { data: { cdnSecurityTop: [{ ...row('64496', 'Example Org'), label: 'Example Org' }] } },
     );
     const cdn = client().cdn;
     const byRule = await cdn.securityAnalytics('z1', 'rule');
-    expect(byRule.data.map((r) => r.label)).toEqual(['Block bots', 'WAF custom', 'r99990000', 'system']);
-    expect(calls.slice(1, 3).map((c) => c.url)).toEqual(['https://api.test/cdn/zones/z1/rules', 'https://api.test/cdn/zones/z1/waf-rules']);
+    expect(byRule.data.map((r) => r.label)).toEqual(['Block bots', 'Under attack', 'r99990000', 'waf', 'r12345678']);
+    // REST gave only the label: the rule of the row is not part of the answer.
+    expect(byRule.data[0]).toEqual({ key: 'r11112222', label: 'Block bots', events: 1, blocked: 1, challenged: 0, monitored: 0, rate_limited: 0 });
+    expect(calls[0].body.query).toContain('query CdnSecurityAnalyticsByRule(');
+    expect(calls[0].body.query).toContain('key label displayLabel resolvedRule { kind uuid name type } events');
     const byReason = await cdn.securityAnalytics('z1', 'reason');
     expect(byReason.data.map((r) => r.label)).toEqual(['Listed by FireHOL level1', 'blocked_ip']);
-    expect(calls).toHaveLength(4);
+    expect(calls[1].body.query).toContain('query CdnSecurityAnalytics(');
+    expect(calls[1].body.query).toContain('key label displayLabel events');
+    expect(calls[1].body.query).not.toContain('resolvedRule');
+    const byAsn = await cdn.securityAnalytics('z1', 'asn');
+    expect(byAsn.data.map((r) => [r.key, r.label])).toEqual([['64496', 'Example Org']]);
+    expect(calls.map((c) => c.url)).toEqual(Array(3).fill('https://api.test/graphql'));
+  });
+
+  it('sends the rule query with the filter and fails as the server does before it serves displayLabel', async () => {
+    const calls = mockFetch({
+      data: null,
+      errors: [{ message: 'Cannot query field "displayLabel" on type "CdnSecurityTopRow".', extensions: { code: 'GRAPHQL_VALIDATION_FAILED' } }],
+    });
+    const err = await client()
+      .cdn.securityAnalytics('z1', 'rule', { action: 'blocked', rule_uuid: '3c2d1e0f-7a8b-4c9d-8e1f-2a3b4c5d6e7f' })
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(CubePathError);
+    expect(err).toMatchObject({ statusCode: 400, code: 'GRAPHQL_VALIDATION_FAILED' });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body.query.replace(/\s+/g, ' ')).toBe(
+      'query CdnSecurityAnalyticsByRule($zoneUuid: ID!, $minutes: Int!, $by: CdnSecurityTopBy!, $limit: Int!, $filter: CdnSecurityTopFilter) { ' +
+        'cdnSecurityTop(zoneUuid: $zoneUuid, minutes: $minutes, by: $by, limit: $limit, filter: $filter) { ' +
+        'key label displayLabel resolvedRule { kind uuid name type } events blocked challenged monitored rateLimited } }',
+    );
+    expect(calls[0].body.variables.filter).toEqual({
+      actions: ['blocked'],
+      ruleNames: ['r3c2d1e0f', 'r3c2d1e0f7a8b4c9d8e1f2a3b4c5d6e7f', 'r3c2d1e0f_blk', 'r3c2d1e0f7a8b4c9d8e1f2a3b4c5d6e7f_blk'],
+    });
   });
 
   it('widens the security timeline bucket for a long window and maps the filters', async () => {

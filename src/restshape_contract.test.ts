@@ -24,6 +24,7 @@ const WINDOW = ['domain', 'from', 'to'];
 const MISSING: Record<string, string[]> = {
   'cdn-metrics-summary': ['domain'],
   'cdn-security-analytics': ['domain', 'retention_days', 'visitor_data_visible'],
+  'cdn-security-analytics-rule': ['domain', 'retention_days', 'visitor_data_visible'],
 };
 const missing = (id: string): string[] => MISSING[id] ?? (id.startsWith('cdn-metrics-') ? WINDOW : []);
 
@@ -74,7 +75,8 @@ function invoke(id: string): Promise<unknown> {
     return c.cdn.getMetrics(zone, type, q);
   }
   switch (id) {
-    case 'cdn-security-analytics': {
+    case 'cdn-security-analytics':
+    case 'cdn-security-analytics-rule': {
       const { by, ...rest } = q;
       return c.cdn.securityAnalytics(segs[2], by, rest);
     }
@@ -104,8 +106,8 @@ function invoke(id: string): Promise<unknown> {
 describe('REST shape fixtures', () => {
   afterEach(() => jest.restoreAllMocks());
 
-  it('has the 33 routes of the node SDK', () => {
-    expect(index.routes).toHaveLength(33);
+  it('has the 34 routes of the node SDK', () => {
+    expect(index.routes).toHaveLength(34);
   });
 
   for (const route of index.routes) {
