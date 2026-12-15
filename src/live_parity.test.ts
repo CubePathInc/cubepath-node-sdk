@@ -101,6 +101,21 @@ describe('cache and latency as the REST routes count and round them', () => {
     });
   });
 
+  it('divides before it multiplies, as REST does: hits / total * 100', async () => {
+    // Python round(93 / 160 * 100, 2) is 58.13 (58.12500000000001) and round(23 / 160 * 100, 2) is 14.37
+    // (14.374999999999998); hits * 100 / total is the exact tie 58.125 and 14.375, which round to 58.12 and 14.38.
+    answer({
+      data: {
+        cdnCache: [
+          { ts: 60, cacheStatus: 'HIT', requests: 93, bytes: 23 },
+          { ts: 60, cacheStatus: 'MISS', requests: 67, bytes: 137 },
+        ],
+      },
+    });
+    const out: any = await client().cdn.getMetrics('z1', 'cache');
+    expect(out).toMatchObject({ hits: 93, misses: 67, hit_rate: 58.13, hit_bytes: 23, miss_bytes: 137, byte_hit_rate: 14.37 });
+  });
+
   it('gives zeros and no point when no request had a HIT or a MISS', async () => {
     answer({ data: { cdnCache: [{ ts: 60, cacheStatus: '', requests: 9, bytes: 90 }] } });
     const out: any = await client().cdn.getMetrics('z1', 'cache');

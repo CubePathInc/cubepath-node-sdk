@@ -71,14 +71,17 @@ export async function cdnSecurityAnalytics(
     decls.push('$filter: CdnSecurityTopFilter');
     args.push('filter: $filter');
   }
-  // The label of the REST route is displayLabel: the service names the rule of the key by RULE (a rule of the zone or a
-  // protection of the platform, the key when it has no name) and four reasons by REASON. By RULE the query is the one of
-  // the shared fixture cdn-security-analytics-rule, resolvedRule included; REST gave only the label, so it is not returned.
+  // The label of the REST route is displayLabel, which differs from label only by RULE (the name of the rule of the key: a
+  // rule of the zone or a protection of the platform, the key when it has no name) and by REASON (four readable reasons).
+  // By any other dimension displayLabel is label, as the REST route kept it, so only RULE and REASON ask for it: the other
+  // seven send the query every GraphQL image serves. By RULE the query is the one of the shared fixture
+  // cdn-security-analytics-rule, resolvedRule included; REST gave only the label, so it is not returned.
   const byRule = by === 'rule';
+  const named = byRule || by === 'reason';
   const data = await http.graphql<{ cdnSecurityTop: Row[] }>(
     `query ${byRule ? 'CdnSecurityAnalyticsByRule' : 'CdnSecurityAnalytics'}(${decls.join(', ')}) {
   cdnSecurityTop(${args.join(', ')}) {
-    key label displayLabel ${byRule ? 'resolvedRule { kind uuid name type } ' : ''}events blocked challenged monitored rateLimited
+    key label ${named ? 'displayLabel ' : ''}${byRule ? 'resolvedRule { kind uuid name type } ' : ''}events blocked challenged monitored rateLimited
   }
 }`,
     defined({ zoneUuid: zoneUUID, minutes, by: by.toUpperCase(), limit: params?.limit || 20, filter }),
@@ -89,7 +92,7 @@ export async function cdnSecurityAnalytics(
     by,
     data: data.cdnSecurityTop.map((r) => ({
       key: r.key,
-      label: r.displayLabel,
+      label: named ? r.displayLabel : r.label,
       events: r.events,
       blocked: r.blocked,
       challenged: r.challenged,

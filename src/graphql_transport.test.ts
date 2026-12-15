@@ -308,7 +308,8 @@ describe('security, DDoS, Kubernetes and Object Storage over GraphQL', () => {
         },
       },
       { data: { cdnSecurityTop: [row('rep_firehol', 'Listed by FireHOL level1'), row('blocked_ip', 'blocked_ip')] } },
-      { data: { cdnSecurityTop: [{ ...row('64496', 'Example Org'), label: 'Example Org' }] } },
+      // By asn the label is the organization and displayLabel is not asked for.
+      { data: { cdnSecurityTop: [{ key: '64496', label: 'Example Org', events: 1, blocked: 1, challenged: 0, monitored: 0, rateLimited: 0 }] } },
     );
     const cdn = client().cdn;
     const byRule = await cdn.securityAnalytics('z1', 'rule');
@@ -324,8 +325,28 @@ describe('security, DDoS, Kubernetes and Object Storage over GraphQL', () => {
     expect(calls[1].body.query).not.toContain('resolvedRule');
     const byAsn = await cdn.securityAnalytics('z1', 'asn');
     expect(byAsn.data.map((r) => [r.key, r.label])).toEqual([['64496', 'Example Org']]);
+    expect(calls[2].body.query).not.toContain('displayLabel');
     expect(calls.map((c) => c.url)).toEqual(Array(3).fill('https://api.test/graphql'));
   });
+
+  it.each(['ip', 'asn', 'country', 'path', 'user_agent', 'pop', 'ja4'] as const)(
+    'by %s sends the query of every GraphQL image, without displayLabel, and keeps label',
+    async (by) => {
+      // displayLabel is label by every dimension but rule and reason (REST renamed only those two), so these calls do not
+      // depend on the image that serves displayLabel.
+      const calls = mockFetch({
+        data: { cdnSecurityTop: [{ key: 'k1', label: 'Label 1', events: 2, blocked: 1, challenged: 1, monitored: 0, rateLimited: 0 }] },
+      });
+      const out = await client().cdn.securityAnalytics('z1', by, { action: 'blocked' });
+      expect(out.data).toEqual([{ key: 'k1', label: 'Label 1', events: 2, blocked: 1, challenged: 1, monitored: 0, rate_limited: 0 }]);
+      expect(calls[0].body.query.replace(/\s+/g, ' ')).toBe(
+        'query CdnSecurityAnalytics($zoneUuid: ID!, $minutes: Int!, $by: CdnSecurityTopBy!, $limit: Int!, $filter: CdnSecurityTopFilter) { ' +
+          'cdnSecurityTop(zoneUuid: $zoneUuid, minutes: $minutes, by: $by, limit: $limit, filter: $filter) { ' +
+          'key label events blocked challenged monitored rateLimited } }',
+      );
+      expect(calls[0].body.variables).toEqual({ zoneUuid: 'z1', minutes: 60, by: by.toUpperCase(), limit: 20, filter: { actions: ['blocked'] } });
+    },
+  );
 
   it('sends the rule query with the filter and fails as the server does before it serves displayLabel', async () => {
     const calls = mockFetch({
