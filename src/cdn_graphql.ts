@@ -62,13 +62,14 @@ const ms = (value: number, answered: number): number | null => (answered ? round
 const lastSeen = (lastSeenMs: number | null | undefined): string | null =>
   lastSeenMs ? new Date(lastSeenMs).toISOString().replace(/\.\d{3}Z$/, 'Z') : null;
 
+/** Samples and the three percentiles in ms, to 2 decimals; null with no sample (0 ms would be a lie), as the REST route gave them. */
 const percentiles = (p: Row): Row => {
   const empty = !p.samples;
   return {
     samples: p.samples,
-    p50_ms: empty ? null : p.p50,
-    p95_ms: empty ? null : p.p95,
-    p99_ms: empty ? null : p.p99,
+    p50_ms: empty ? null : round(p.p50, 2),
+    p95_ms: empty ? null : round(p.p95, 2),
+    p99_ms: empty ? null : round(p.p99, 2),
   };
 };
 
@@ -126,6 +127,8 @@ const SPECS: Record<string, MetricSpec> = {
     takes: ['interval'],
     filter: true,
     head: [],
+    // As the REST route: only HIT and MISS count, the other statuses (none, CLUSTER, ALWAYS-ONLINE...) are left out,
+    // and a bucket gets a point only when it had one of the two. The rates are hits / total * 100, in that order.
     build: (d) => {
       const byTs = new Map<number, Row>();
       let hits = 0;
@@ -133,6 +136,7 @@ const SPECS: Record<string, MetricSpec> = {
       let hitBytes = 0;
       let missBytes = 0;
       for (const r of d as Row[]) {
+        if (r.cacheStatus !== 'HIT' && r.cacheStatus !== 'MISS') continue;
         const point = byTs.get(r.ts) ?? { timestamp: sqlSeconds(r.ts), hits: 0, misses: 0, hit_bytes: 0, miss_bytes: 0 };
         byTs.set(r.ts, point);
         if (r.cacheStatus === 'HIT') {
@@ -147,13 +151,14 @@ const SPECS: Record<string, MetricSpec> = {
           missBytes += r.bytes;
         }
       }
+      const rate = (part: number, whole: number) => (whole > 0 ? round((part / whole) * 100, 2) : 0);
       return {
         hits,
         misses,
-        hit_rate: percent(hits, hits + misses, 2),
+        hit_rate: rate(hits, hits + misses),
         hit_bytes: hitBytes,
         miss_bytes: missBytes,
-        byte_hit_rate: percent(hitBytes, hitBytes + missBytes, 2),
+        byte_hit_rate: rate(hitBytes, hitBytes + missBytes),
         data: [...byTs.entries()].sort((a, b) => a[0] - b[0]).map(([, p]) => p),
       };
     },

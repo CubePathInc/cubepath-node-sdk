@@ -1,0 +1,8 @@
+{
+  "method": "GET",
+  "path": "/cdn/zones/{zone}/metrics/cache",
+  "query": {
+    "minutes": 43200,
+    "interval_seconds": 86400
+  }
+}

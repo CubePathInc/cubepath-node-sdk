@@ -1,0 +1,7 @@
+{
+  "method": "GET",
+  "path": "/cdn/zones/{zone}/metrics/latency",
+  "query": {
+    "minutes": 1440
+  }
+}

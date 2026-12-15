@@ -1,0 +1,8 @@
+{
+  "method": "GET",
+  "path": "/cdn/zones/{zone}/metrics/latency-timeseries",
+  "query": {
+    "minutes": 1440,
+    "interval_seconds": 3600
+  }
+}

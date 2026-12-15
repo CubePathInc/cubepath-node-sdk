@@ -72,8 +72,20 @@ export function defined<T extends Record<string, unknown>>(obj: T): T {
   return out as T;
 }
 
-/** Round to a number of decimals the way Python's round does for the figures of these routes. */
+/**
+ * Round to a number of decimals the way Python's round, which the REST routes used, does: the exact value of the
+ * double goes to the nearest decimal, and a tie (only when the double is exactly halfway, as 0.125) to the even
+ * last digit. So 1.005 (1.00499999999999989...) is 1 and 0.125 is 0.12; Math.round((value + EPSILON) * 10^digits)
+ * gives 1.01 and 0.13.
+ */
 export function round(value: number, digits: number): number {
-  const f = 10 ** digits;
-  return Math.round((value + Number.EPSILON) * f) / f;
+  if (!Number.isFinite(value) || Math.abs(value) >= 1e21) return value;
+  // toFixed rounds the exact value, a tie away from zero. A tie is a double with digits + 1 decimals, the last a 5:
+  // value * 2^(digits + 1) is an odd integer (both products are exact).
+  const tie = Number.isInteger(value * 2 ** (digits + 1)) && !Number.isInteger(value * 2 ** digits);
+  if (tie) {
+    const towardZero = value.toFixed(digits + 1).slice(0, -1).replace(/\.$/, '');
+    if (Number(towardZero.slice(-1)) % 2 === 0) return Number(towardZero);
+  }
+  return Number(value.toFixed(digits));
 }

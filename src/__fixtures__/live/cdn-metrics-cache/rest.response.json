@@ -1,0 +1,89 @@
+{
+  "from": "2026-11-15T09:21:45Z",
+  "to": "2026-12-15T09:21:15Z",
+  "hits": 953281,
+  "misses": 15567,
+  "hit_rate": 98.39,
+  "hit_bytes": 525237765,
+  "miss_bytes": 12689172,
+  "byte_hit_rate": 97.64,
+  "data": [
+    {
+      "timestamp": "2026-11-26 00:00:00",
+      "hits": 1585,
+      "misses": 7050,
+      "hit_bytes": 813294,
+      "miss_bytes": 3984226
+    },
+    {
+      "timestamp": "2026-11-27 00:00:00",
+      "hits": 948398,
+      "misses": 35,
+      "hit_bytes": 522481402,
+      "miss_bytes": 50431
+    },
+    {
+      "timestamp": "2026-11-29 00:00:00",
+      "hits": 0,
+      "misses": 2,
+      "hit_bytes": 0,
+      "miss_bytes": 2572
+    },
+    {
+      "timestamp": "2026-12-06 00:00:00",
+      "hits": 16,
+      "misses": 32,
+      "hit_bytes": 137898,
+      "miss_bytes": 235047
+    },
+    {
+      "timestamp": "2026-12-07 00:00:00",
+      "hits": 5,
+      "misses": 4,
+      "hit_bytes": 2821,
+      "miss_bytes": 2139
+    },
+    {
+      "timestamp": "2026-12-09 00:00:00",
+      "hits": 1,
+      "misses": 16,
+      "hit_bytes": 550,
+      "miss_bytes": 28667
+    },
+    {
+      "timestamp": "2026-12-10 00:00:00",
+      "hits": 27,
+      "misses": 213,
+      "hit_bytes": 14850,
+      "miss_bytes": 528742
+    },
+    {
+      "timestamp": "2026-12-11 00:00:00",
+      "hits": 3215,
+      "misses": 8020,
+      "hit_bytes": 1768250,
+      "miss_bytes": 7680726
+    },
+    {
+      "timestamp": "2026-12-12 00:00:00",
+      "hits": 3,
+      "misses": 40,
+      "hit_bytes": 1650,
+      "miss_bytes": 38881
+    },
+    {
+      "timestamp": "2026-12-13 00:00:00",
+      "hits": 17,
+      "misses": 93,
+      "hit_bytes": 9350,
+      "miss_bytes": 83589
+    },
+    {
+      "timestamp": "2026-12-14 00:00:00",
+      "hits": 14,
+      "misses": 62,
+      "hit_bytes": 7700,
+      "miss_bytes": 54152
+    }
+  ]
+}

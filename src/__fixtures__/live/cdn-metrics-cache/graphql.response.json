@@ -1,0 +1,216 @@
+{
+  "data": {
+    "cdnCache": [
+      {
+        "ts": 1795651200,
+        "cacheStatus": "CLUSTER",
+        "requests": 1,
+        "bytes": 75
+      },
+      {
+        "ts": 1795651200,
+        "cacheStatus": "HIT",
+        "requests": 1585,
+        "bytes": 813294
+      },
+      {
+        "ts": 1795651200,
+        "cacheStatus": "MISS",
+        "requests": 7050,
+        "bytes": 3984226
+      },
+      {
+        "ts": 1795651200,
+        "cacheStatus": "",
+        "requests": 568626,
+        "bytes": 5855033452
+      },
+      {
+        "ts": 1795737600,
+        "cacheStatus": "HIT",
+        "requests": 948398,
+        "bytes": 522481402
+      },
+      {
+        "ts": 1795737600,
+        "cacheStatus": "",
+        "requests": 1030883,
+        "bytes": 11694825785
+      },
+      {
+        "ts": 1795737600,
+        "cacheStatus": "MISS",
+        "requests": 35,
+        "bytes": 50431
+      },
+      {
+        "ts": 1795910400,
+        "cacheStatus": "MISS",
+        "requests": 2,
+        "bytes": 2572
+      },
+      {
+        "ts": 1795910400,
+        "cacheStatus": "",
+        "requests": 449742,
+        "bytes": 3634712333
+      },
+      {
+        "ts": 1796515200,
+        "cacheStatus": "MISS",
+        "requests": 32,
+        "bytes": 235047
+      },
+      {
+        "ts": 1796515200,
+        "cacheStatus": "",
+        "requests": 19,
+        "bytes": 113426
+      },
+      {
+        "ts": 1796515200,
+        "cacheStatus": "HIT",
+        "requests": 16,
+        "bytes": 137898
+      },
+      {
+        "ts": 1796601600,
+        "cacheStatus": "",
+        "requests": 23,
+        "bytes": 168577
+      },
+      {
+        "ts": 1796601600,
+        "cacheStatus": "HIT",
+        "requests": 5,
+        "bytes": 2821
+      },
+      {
+        "ts": 1796601600,
+        "cacheStatus": "MISS",
+        "requests": 4,
+        "bytes": 2139
+      },
+      {
+        "ts": 1796774400,
+        "cacheStatus": "MISS",
+        "requests": 16,
+        "bytes": 28667
+      },
+      {
+        "ts": 1796774400,
+        "cacheStatus": "",
+        "requests": 35,
+        "bytes": 271638
+      },
+      {
+        "ts": 1796774400,
+        "cacheStatus": "HIT",
+        "requests": 1,
+        "bytes": 550
+      },
+      {
+        "ts": 1796860800,
+        "cacheStatus": "CLUSTER",
+        "requests": 1,
+        "bytes": 75
+      },
+      {
+        "ts": 1796860800,
+        "cacheStatus": "ALWAYS-ONLINE",
+        "requests": 21,
+        "bytes": 22209
+      },
+      {
+        "ts": 1796860800,
+        "cacheStatus": "HIT",
+        "requests": 27,
+        "bytes": 14850
+      },
+      {
+        "ts": 1796860800,
+        "cacheStatus": "",
+        "requests": 28,
+        "bytes": 249546
+      },
+      {
+        "ts": 1796860800,
+        "cacheStatus": "MISS",
+        "requests": 213,
+        "bytes": 528742
+      },
+      {
+        "ts": 1796947200,
+        "cacheStatus": "CLUSTER",
+        "requests": 2,
+        "bytes": 150
+      },
+      {
+        "ts": 1796947200,
+        "cacheStatus": "MISS",
+        "requests": 8020,
+        "bytes": 7680726
+      },
+      {
+        "ts": 1796947200,
+        "cacheStatus": "HIT",
+        "requests": 3215,
+        "bytes": 1768250
+      },
+      {
+        "ts": 1796947200,
+        "cacheStatus": "ALWAYS-ONLINE",
+        "requests": 12,
+        "bytes": 13044
+      },
+      {
+        "ts": 1796947200,
+        "cacheStatus": "",
+        "requests": 30,
+        "bytes": 267792
+      },
+      {
+        "ts": 1797033600,
+        "cacheStatus": "MISS",
+        "requests": 40,
+        "bytes": 38881
+      },
+      {
+        "ts": 1797033600,
+        "cacheStatus": "HIT",
+        "requests": 3,
+        "bytes": 1650
+      },
+      {
+        "ts": 1797120000,
+        "cacheStatus": "MISS",
+        "requests": 93,
+        "bytes": 83589
+      },
+      {
+        "ts": 1797120000,
+        "cacheStatus": "HIT",
+        "requests": 17,
+        "bytes": 9350
+      },
+      {
+        "ts": 1797206400,
+        "cacheStatus": "MISS",
+        "requests": 62,
+        "bytes": 54152
+      },
+      {
+        "ts": 1797206400,
+        "cacheStatus": "HIT",
+        "requests": 14,
+        "bytes": 7700
+      },
+      {
+        "ts": 1797206400,
+        "cacheStatus": "",
+        "requests": 51,
+        "bytes": 593941
+      }
+    ]
+  }
+}
