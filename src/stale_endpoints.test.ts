@@ -47,6 +47,19 @@ describe('stale endpoint fixes', () => {
     await expect(fw.get('99')).rejects.toMatchObject({ statusCode: 404 });
   });
 
+  it('clones a firewall group sending only the fields given', async () => {
+    const calls = mockFetch({ id: 6, project_id: 14, name: 'web', rules: [], enabled: true });
+    const fw = client().firewall;
+    const g = await fw.clone('5', { project_id: 14, name: 'web' });
+    await fw.clone('5');
+    expect(calls[0]).toMatchObject({ url: 'https://api.test/firewall/groups/5/clone', method: 'POST' });
+    expect(calls[0].body).toEqual({ project_id: 14, name: 'web' });
+    // Without a request the body is an empty object: the API picks the project of the source and the name.
+    expect(calls[1]).toMatchObject({ url: 'https://api.test/firewall/groups/5/clone', method: 'POST' });
+    expect(calls[1].body).toEqual({});
+    expect(g.id).toBe(6);
+  });
+
   it('gets a load balancer from the list', async () => {
     const calls = mockFetch([{ uuid: 'a', name: 'x' }, { uuid: 'b', name: 'y' }]);
     const lb = await client().loadBalancer.get('b');

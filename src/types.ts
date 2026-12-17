@@ -689,6 +689,17 @@ export interface UpdateFirewallGroupRequest {
   enabled?: boolean;
 }
 
+/** Both fields are optional. */
+export interface CloneFirewallGroupRequest {
+  /** Destination project, in the same organization. Omitted: the project of the source group. */
+  project_id?: number | string;
+  /**
+   * Name of the copy. Omitted: the source name when the copy goes to another project and the name is
+   * free there; otherwise `<name> (copy)`, `<name> (copy 2)`...
+   */
+  name?: string;
+}
+
 export interface VPSFirewallGroupsRequest {
   firewall_group_ids: string[];
 }

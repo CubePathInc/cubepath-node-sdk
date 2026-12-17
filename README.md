@@ -325,6 +325,11 @@ const group = await client.firewall.create({
   ],
 });
 
+// Copy it, with its rules, into another project of the organization. Both fields are optional:
+// without project_id the copy stays in the same project, without name it keeps the source name
+// in another project when it is free there and otherwise gets " (copy)" added.
+const staging = await client.firewall.clone(group.id, { project_id: 14 });
+
 // Replace the groups of a VPS (at most 10, in priority order; [] removes them all)
 await client.firewall.assignToVPS('vps-id', {
   firewall_group_ids: [group.id],

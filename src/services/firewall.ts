@@ -2,6 +2,7 @@ import { HttpClient } from '../client';
 import { CubePathError } from '../errors';
 import {
   FirewallGroup,
+  CloneFirewallGroupRequest,
   CreateFirewallGroupRequest,
   UpdateFirewallGroupRequest,
   VPSFirewallGroupsRequest,
@@ -35,6 +36,16 @@ export class FirewallService {
 
   async delete(groupId: string): Promise<void> {
     await this.http.delete(`/firewall/groups/${groupId}`);
+  }
+
+  /**
+   * Copy a group, with its rules and enabled flag, into a project of the same organization. Without
+   * `project_id` the copy stays in the project of the source group. The copy is not assigned to any
+   * server: a VPS or Bare Metal server only uses groups of its own project, so cloning is how a group
+   * is reused in another project.
+   */
+  async clone(groupId: string, req: CloneFirewallGroupRequest = {}): Promise<FirewallGroup> {
+    return this.http.post<FirewallGroup>(`/firewall/groups/${groupId}/clone`, req);
   }
 
   /**
