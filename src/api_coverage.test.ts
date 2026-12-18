@@ -107,6 +107,7 @@ describe('ManagedDatabasesService: ClickHouse and Kafka', () => {
       allowed_cidrs: ['203.0.113.0/24'],
     });
     await md.update('m1', { allowed_cidrs: null });
+    await md.update('m1', { allowed_cidr_lists: ['l1'] });
     await md.scale('m1', { replicas: 1, confirm_data_redundancy_loss: true });
     await md.backup('m1');
     await md.restore('m1', { name: 'copy', restore_to_time: '2026-12-01T10:00:00', restore_topics: ['a', 'b'] });
@@ -114,6 +115,7 @@ describe('ManagedDatabasesService: ClickHouse and Kafka', () => {
       'GET /managed-databases/engines',
       'GET /managed-database-plans/?engine=kafka',
       'POST /managed-databases/',
+      'PATCH /managed-databases/m1',
       'PATCH /managed-databases/m1',
       'POST /managed-databases/m1/scale',
       'POST /managed-databases/m1/backups',
@@ -130,8 +132,9 @@ describe('ManagedDatabasesService: ClickHouse and Kafka', () => {
       allowed_cidrs: ['203.0.113.0/24'],
     });
     expect(calls[3].body).toEqual({ allowed_cidrs: null });
-    expect(calls[4].body).toEqual({ replicas: 1, confirm_data_redundancy_loss: true });
-    expect(calls[6].body).toEqual({ name: 'copy', restore_to_time: '2026-12-01T10:00:00', restore_topics: ['a', 'b'] });
+    expect(calls[4].body).toEqual({ allowed_cidr_lists: ['l1'] });
+    expect(calls[5].body).toEqual({ replicas: 1, confirm_data_redundancy_loss: true });
+    expect(calls[7].body).toEqual({ name: 'copy', restore_to_time: '2026-12-01T10:00:00', restore_topics: ['a', 'b'] });
   });
 
   it('decodes credentials with endpoints and engines', async () => {

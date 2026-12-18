@@ -2643,8 +2643,12 @@ export interface ManagedDatabaseSummary {
   endpoint_port?: number | null;
   replicas: number;
   protected?: boolean;
-  /** Networks that can connect; null means any address. */
+  /** Networks typed for this database (IPv4 or IPv6 CIDRs); null when none were typed. */
   allowed_cidrs?: string[] | null;
+  /** Uuids of the Managed Lists of kind ip that also allow connections; [] when none. */
+  allowed_cidr_lists?: string[];
+  /** What the firewall applies: the typed networks plus the items of the lists. null means any address. */
+  allowed_cidrs_effective?: string[] | null;
 }
 
 /** A range of offsets of one partition that the backup did not have. */
@@ -2707,9 +2711,12 @@ export interface CreateManagedDatabaseRequest {
   backup?: { hour_utc?: number; retention_days?: number };
   /**
    * Networks that can connect (IPv4 or IPv6 CIDR, at most 32; private, loopback, link-local and carrier-grade NAT
-   * ranges are refused). Omit it to leave the database open to any address.
+   * ranges are refused). Omit it, and the lists, to leave the database open to any address.
+   * The typed networks plus the items of `allowed_cidr_lists` are at most 32.
    */
-  allowed_cidrs?: string[];
+  allowed_cidrs?: string[] | null;
+  /** Uuids of your own Managed Lists of kind ip (at most 10); their items are allowed as well. */
+  allowed_cidr_lists?: string[] | null;
 }
 
 export interface CreateManagedDatabaseResponse {
@@ -2726,8 +2733,13 @@ export interface UpdateManagedDatabaseRequest {
   label?: string;
   /** Backups cannot be turned off. */
   backup?: { hour_utc?: number; retention_days?: number };
-  /** Replaces the networks that can connect; it must not be empty. null opens the database to any address again. */
+  /**
+   * Replaces the typed networks that can connect; it must not be empty unless lists are given. null clears the typed
+   * part; the database opens to any address again only when no list is left either. Leave it out to keep it.
+   */
   allowed_cidrs?: string[] | null;
+  /** Replaces the Managed Lists (uuids, at most 10). null or [] clears them; leave it out to keep them. */
+  allowed_cidr_lists?: string[] | null;
 }
 
 /** Exactly one of replicas (horizontal) or plan_uuid (vertical). */

@@ -1063,6 +1063,10 @@ await client.managedDatabases.scale(db.uuid, { replicas: 1, confirm_data_redunda
 
 // Allowed networks (null opens the database to any address), on-demand backup and restore
 await client.managedDatabases.update(db.uuid, { allowed_cidrs: ['203.0.113.0/24'] });
+// ... and/or your own Managed Lists of kind ip (at most 10); the firewall applies the union
+await client.managedDatabases.update(db.uuid, { allowed_cidr_lists: ['<list uuid>'] });
+const fw = await client.managedDatabases.get(db.uuid);
+console.log(fw.allowed_cidrs, fw.allowed_cidr_lists, fw.allowed_cidrs_effective); // typed, list uuids, what is applied
 await client.managedDatabases.backup(db.uuid);
 const copy = await client.managedDatabases.restore(db.uuid, { name: 'orders-copy', restore_topics: ['orders'] });
 // Once the restore has finished, the new instance carries the gaps of the backup and the final retention of each topic
