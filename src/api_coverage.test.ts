@@ -378,6 +378,14 @@ describe('CloudAlertsService', () => {
     await a.notificators.get('n1');
     await a.notificators.update('n1', { enabled: false });
     await a.notificators.delete('n1');
+    await a.notificators.create({
+      name: 'oncall',
+      type: 'pagerduty',
+      config: { routing_key: 'k'.repeat(32), region: 'eu', severity: 'critical' },
+    });
+    await a.notificators.create({ name: 'later', type: 'some_future_type', config: { anything: 'x' } });
+    await a.notificators.types();
+    await a.notificators.rotateSecret('n1');
     expect(routes(calls)).toEqual([
       'GET /triggers/?project_id=882&status=enabled',
       'POST /triggers/',
@@ -392,7 +400,16 @@ describe('CloudAlertsService', () => {
       'GET /triggers/notificators/n1',
       'PUT /triggers/notificators/n1',
       'DELETE /triggers/notificators/n1',
+      'POST /triggers/notificators/',
+      'POST /triggers/notificators/',
+      'GET /triggers/notificators/types',
+      'POST /triggers/notificators/n1/rotate-secret',
     ]);
+    expect(calls[13].body).toEqual({
+      name: 'oncall',
+      type: 'pagerduty',
+      config: { routing_key: 'k'.repeat(32), region: 'eu', severity: 'critical' },
+    });
     expect(calls[2].body).toEqual({
       project_id: 882,
       name: 'memory pressure',

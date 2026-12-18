@@ -3496,15 +3496,110 @@ export interface CloudAlertHistoryEvent {
   created_at: string;
 }
 
-export type NotificatorType = 'slack' | 'email' | 'discord';
+/**
+ * Type of a notification channel. The list grows with the API, so any other text is accepted:
+ * `client.cloudAlerts.notificators.types()` returns the ones the API knows.
+ */
+export type NotificatorType =
+  | 'email'
+  | 'slack'
+  | 'discord'
+  | 'pagerduty'
+  | 'squadcast'
+  | 'betterstack'
+  | 'signed_webhook'
+  | 'teams'
+  | 'telegram'
+  // eslint-disable-next-line @typescript-eslint/ban-types
+  | (string & {});
+
+/** Group of a channel type, as `types()` reports it. */
+// eslint-disable-next-line @typescript-eslint/ban-types
+export type NotificatorGroup = 'messaging' | 'oncall' | 'generic' | (string & {});
+
+/** Severity a channel sends. `auto` uses the severity of the alert rule. */
+export type NotificatorSeverity = 'auto' | 'critical' | 'error' | 'warning' | 'info';
+
+/** Language of the texts a channel sends. */
+export type NotificatorLang = 'en' | 'es';
+
+/** Settings of a Slack or Discord channel. */
+export interface WebhookUrlConfig {
+  webhook_url: string;
+}
+
+/** Settings of a PagerDuty channel. `routing_key` is the 32 character Events API v2 integration key. */
+export interface PagerDutyConfig {
+  routing_key: string;
+  region?: 'us' | 'eu';
+  severity?: NotificatorSeverity;
+  lang?: NotificatorLang;
+}
+
+/** Settings of a Squadcast or Better Stack channel (`webhook_url` is the incoming webhook URL). */
+export interface OnCallWebhookConfig {
+  webhook_url: string;
+  severity?: NotificatorSeverity;
+  lang?: NotificatorLang;
+}
+
+/**
+ * Settings of a signed webhook channel (https, port 443 or 8443). The signing secret is created by the
+ * API and returned once, in `signing_secret` of the response; do not send it.
+ */
+export interface SignedWebhookConfig {
+  webhook_url: string;
+  /** Sent as `Authorization: Bearer <auth_token>`. */
+  auth_token?: string;
+  severity?: NotificatorSeverity;
+  lang?: NotificatorLang;
+}
+
+/** Settings of a Microsoft Teams (Workflows) channel. */
+export interface TeamsConfig {
+  webhook_url: string;
+  lang?: NotificatorLang;
+}
+
+/** Settings of a Telegram channel. */
+export interface TelegramConfig {
+  bot_token: string;
+  chat_id: string;
+  lang?: NotificatorLang;
+}
+
+/** Settings of each channel type by id. Email takes none: it notifies the address of the account. */
+export interface NotificatorConfigByType {
+  email: Record<string, never>;
+  slack: WebhookUrlConfig;
+  discord: WebhookUrlConfig;
+  pagerduty: PagerDutyConfig;
+  squadcast: OnCallWebhookConfig;
+  betterstack: OnCallWebhookConfig;
+  signed_webhook: SignedWebhookConfig;
+  teams: TeamsConfig;
+  telegram: TelegramConfig;
+}
+
+/** Settings sent when creating a channel. Any other type takes a map of text settings. */
+export type NotificatorConfig =
+  | NotificatorConfigByType[keyof NotificatorConfigByType]
+  | Record<string, string>;
 
 export interface Notificator {
   id: string;
   name: string;
   type: NotificatorType;
-  /** Slack and Discord: { webhook_url } (masked when read back); email: { email }. */
+  /**
+   * Public settings as saved. Secret ones (webhook URLs, routing keys, bot tokens) are masked in every
+   * response; send the mask back, or leave the setting out, to keep the stored value.
+   */
   config: Record<string, string>;
   enabled: boolean;
+  /** Only on a new `signed_webhook` channel: its signing secret, shown once. */
+  signing_secret?: string | null;
+  /** Advice about what was saved, for example a Teams URL outside Microsoft domains. */
+  warnings?: string[];
   created_at: string;
   updated_at: string;
 }
@@ -3512,15 +3607,61 @@ export interface Notificator {
 export interface CreateNotificatorRequest {
   name: string;
   type: NotificatorType;
-  /** { webhook_url } for slack and discord; omit for email (sent to your address). */
-  config?: { webhook_url: string };
+  /** Omit for email (sent to your address). */
+  config?: NotificatorConfig;
   enabled?: boolean;
 }
 
 export interface UpdateNotificatorRequest {
   name?: string;
-  config?: { webhook_url: string };
+  /** Only what you send changes: a secret you leave out, or send masked, keeps its value. */
+  config?: Partial<NotificatorConfigByType[keyof NotificatorConfigByType]> | Record<string, string>;
   enabled?: boolean;
+}
+
+/** One setting of a channel type. */
+export interface NotificatorTypeField {
+  name: string;
+  /** Stored encrypted and returned masked. */
+  secret: boolean;
+  required: boolean;
+  kind: string;
+  enum?: string[] | null;
+  default?: string | null;
+  min_len?: number | null;
+  max_len?: number | null;
+  pattern?: string | null;
+  help?: Record<string, string> | null;
+  /** Created by the API (the signing secret of a signed webhook). */
+  generated?: boolean;
+}
+
+/** A type of notification channel and its settings, from `GET /triggers/notificators/types`. */
+export interface NotificatorTypeInfo {
+  id: NotificatorType;
+  label: Record<string, string>;
+  group: NotificatorGroup;
+  fields: NotificatorTypeField[];
+  /** True when a recovery closes the incident at the provider. */
+  supports_resolve: boolean;
+  supports_events: boolean;
+  /** True when the type needs a plan with Cloud Alerts. */
+  needs_plan?: boolean;
+  /** `steps` is 2 when the test opens and then closes an incident; `may_notify_oncall` when it can page. */
+  test: { steps: number; may_notify_oncall: boolean };
+}
+
+export interface NotificatorTypes {
+  version: number;
+  types: NotificatorTypeInfo[];
+}
+
+/** Answer of `rotateSecret`. The new secret is shown only here; the previous one works for 24 hours. */
+export interface NotificatorSecretRotation {
+  id: string;
+  type: NotificatorType;
+  config: Record<string, string>;
+  signing_secret: string;
 }
 
 // ── Transcoder ──────────────────────────────────────────────────────────────

@@ -11,13 +11,15 @@ import {
   Notificator,
   CreateNotificatorRequest,
   UpdateNotificatorRequest,
+  NotificatorTypes,
+  NotificatorSecretRotation,
 } from '../types';
 
-/** Notification channels (Slack, Discord or email) the alerts send to. */
+/** Notification channels (email, Slack, Discord, PagerDuty, Squadcast, Better Stack, signed webhook, Teams, Telegram) the alerts send to. */
 export class NotificatorsService {
   constructor(private readonly http: HttpClient) {}
 
-  /** Webhook URLs come back masked. */
+  /** Secret settings (webhook URLs, routing keys, bot tokens) come back masked. */
   async list(): Promise<Notificator[]> {
     return this.http.get<Notificator[]>('/triggers/notificators/');
   }
@@ -34,7 +36,17 @@ export class NotificatorsService {
     return this.http.put<Notificator>(`/triggers/notificators/${notificatorId}`, req);
   }
 
-  /** Fails while an alert still uses the channel. */
+  /** The channel types and the settings of each one. */
+  async types(): Promise<NotificatorTypes> {
+    return this.http.get<NotificatorTypes>('/triggers/notificators/types');
+  }
+
+  /** New signing secret of a `signed_webhook` channel. It is returned once; the previous one works for 24 hours. */
+  async rotateSecret(notificatorId: string): Promise<NotificatorSecretRotation> {
+    return this.http.post<NotificatorSecretRotation>(`/triggers/notificators/${notificatorId}/rotate-secret`);
+  }
+
+  /** Fails while an alert still uses the channel, or while a channel of an on-call tool has an open incident. */
   async delete(notificatorId: string): Promise<void> {
     await this.http.delete(`/triggers/notificators/${notificatorId}`);
   }
