@@ -3645,8 +3645,6 @@ export interface NotificatorTypeInfo {
   /** True when a recovery closes the incident at the provider. */
   supports_resolve: boolean;
   supports_events: boolean;
-  /** True when the type needs a plan with Cloud Alerts. */
-  needs_plan?: boolean;
   /** `steps` is 2 when the test opens and then closes an incident; `may_notify_oncall` when it can page. */
   test: { steps: number; may_notify_oncall: boolean };
 }
@@ -3657,10 +3655,7 @@ export interface NotificatorTypes {
 }
 
 /** Answer of `rotateSecret`. The new secret is shown only here; the previous one works for 24 hours. */
-export interface NotificatorSecretRotation {
-  id: string;
-  type: NotificatorType;
-  config: Record<string, string>;
+export interface NotificatorSecretRotation extends Notificator {
   signing_secret: string;
 }
 
