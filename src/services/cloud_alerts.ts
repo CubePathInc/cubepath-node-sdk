@@ -15,7 +15,7 @@ import {
   NotificatorSecretRotation,
 } from '../types';
 
-/** Notification channels (email, Slack, Discord, PagerDuty, Squadcast, Better Stack, signed webhook, Teams, Telegram) the alerts send to. */
+/** Notification channels (email, Slack, Discord, PagerDuty, Squadcast, signed webhook, Teams, Telegram) the alerts send to. */
 export class NotificatorsService {
   constructor(private readonly http: HttpClient) {}
 

@@ -1125,7 +1125,7 @@ const packets = await client.ddosMitigation.traffic.capture({
 
 ```typescript
 // A channel: email goes to your address, the others take their settings in `config`
-// (webhook_url for Slack, Discord, Squadcast, Better Stack, Teams and signed webhooks,
+// (webhook_url for Slack, Discord, Squadcast, Teams and signed webhooks,
 // routing_key for PagerDuty, bot_token and chat_id for Telegram). Secret settings come back masked.
 // `types()` lists the types and their settings; `rotateSecret()` renews the signing secret of a
 // signed_webhook channel (the old one works for 24 hours).

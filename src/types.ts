@@ -3506,7 +3506,6 @@ export type NotificatorType =
   | 'discord'
   | 'pagerduty'
   | 'squadcast'
-  | 'betterstack'
   | 'signed_webhook'
   | 'teams'
   | 'telegram'
@@ -3536,7 +3535,7 @@ export interface PagerDutyConfig {
   lang?: NotificatorLang;
 }
 
-/** Settings of a Squadcast or Better Stack channel (`webhook_url` is the incoming webhook URL). */
+/** Settings of a Squadcast channel (`webhook_url` is the incoming webhook URL). */
 export interface OnCallWebhookConfig {
   webhook_url: string;
   severity?: NotificatorSeverity;
@@ -3575,7 +3574,6 @@ export interface NotificatorConfigByType {
   discord: WebhookUrlConfig;
   pagerduty: PagerDutyConfig;
   squadcast: OnCallWebhookConfig;
-  betterstack: OnCallWebhookConfig;
   signed_webhook: SignedWebhookConfig;
   teams: TeamsConfig;
   telegram: TelegramConfig;
