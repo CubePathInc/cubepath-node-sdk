@@ -2710,9 +2710,9 @@ export interface CreateManagedDatabaseRequest {
   /** Backups are always on: hour_utc (0-23) is chosen for you when omitted; retention_days is 1-30 (1-25 for ClickHouse and Kafka). */
   backup?: { hour_utc?: number; retention_days?: number };
   /**
-   * Networks that can connect (IPv4 or IPv6 CIDR, at most 32; private, loopback, link-local and carrier-grade NAT
+   * Networks that can connect (IPv4 or IPv6 CIDR, at most 256; private, loopback, link-local and carrier-grade NAT
    * ranges are refused). Omit it, and the lists, to leave the database open to any address.
-   * The typed networks plus the items of `allowed_cidr_lists` are at most 32.
+   * The typed networks plus the items of `allowed_cidr_lists` are at most 256.
    */
   allowed_cidrs?: string[] | null;
   /** Uuids of your own Managed Lists of kind ip (at most 10); their items are allowed as well. */
