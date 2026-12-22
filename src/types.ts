@@ -109,7 +109,8 @@ export interface VPSPlan {
   ram: number;
   storage: number;
   bandwidth: number;
-  price_per_hour: number;
+  /** List price per hour; null for a plan sold only by period (1, 3, 6 or 12 months), which has no hourly price. */
+  price_per_hour: number | null;
   /** Hourly price with the active discount; null when there is no discount. price_per_hour stays the list price. */
   effective_price_per_hour?: number | null;
   discount_percent?: number | null;
@@ -189,7 +190,8 @@ export interface VPSPlanOption {
   cpu: number;
   storage: number;
   bandwidth: number;
-  price_per_hour: number;
+  /** List price per hour; null for a plan sold only by period (1, 3, 6 or 12 months), which has no hourly price. */
+  price_per_hour: number | null;
   /** Hourly price with the active discount; null when there is no discount. price_per_hour stays the list price. */
   effective_price_per_hour?: number | null;
   discount_percent?: number | null;

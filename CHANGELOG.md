@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.0 (2026-12-23)
+
+- `VPSPlan.price_per_hour` and `VPSPlanOption.price_per_hour` are typed `number | null`: the API sends null for a plan sold only by period (1, 3, 6 or 12 months), which has no hourly price. `effective_price_per_hour`, `discount_percent` and `discount_label` are null for those plans too. Check for null before printing or comparing the price.
+
 ## 0.23.0 (2026-12-19)
 
 - `NotificatorType` lists `pagerduty`, `squadcast`, `signed_webhook`, `teams` and `telegram` and stays open to any other text, so a type the API adds later compiles.

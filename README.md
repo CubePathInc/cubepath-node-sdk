@@ -1205,7 +1205,9 @@ for (const location of pricing.vps.locations) {
   console.log(`${location.location_name}: ${location.description}`);
   for (const cluster of location.clusters) {
     for (const plan of cluster.plans) {
-      console.log(`  ${plan.plan_name}: $${plan.price_per_hour}/hr`);
+      // price_per_hour is null for a plan sold only by period (1, 3, 6 or 12 months)
+      const price = plan.price_per_hour === null ? 'period only' : `$${plan.price_per_hour}/hr`;
+      console.log(`  ${plan.plan_name}: ${price}`);
     }
   }
 }
