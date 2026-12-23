@@ -144,7 +144,7 @@ export class VPSService {
       const vps = project.vps?.find((v) => v.id === vpsId);
       if (vps) return vps;
     }
-    throw new Error(`VPS ${vpsId} not found`);
+    throw this.http.notFound(`VPS ${vpsId}`);
   }
 
   async destroy(vpsId: string, releaseIPs = false): Promise<void> {

@@ -29,6 +29,11 @@ export class CubePathError extends Error {
     return err instanceof CubePathError && err.statusCode === 404;
   }
 
+  /** A 403. With a token limited to projects, every route of the organization answers 403. */
+  static isForbidden(err: unknown): boolean {
+    return err instanceof CubePathError && err.statusCode === 403;
+  }
+
   static isConflict(err: unknown): boolean {
     return err instanceof CubePathError && err.statusCode === 409;
   }

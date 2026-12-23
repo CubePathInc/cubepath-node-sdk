@@ -9,8 +9,10 @@ const DEFAULT_RETRY_WAIT_MAX = 30000;
 const MAX_RATE_LIMIT_WAIT = 30000;
 const DEFAULT_RATE_LIMIT = 10;
 const DEFAULT_TIMEOUT = 30000;
-const SDK_VERSION = '0.24.0';
+const SDK_VERSION = '0.25.0';
 /** Sent on every request, REST and GraphQL, whatever User-Agent the caller sets. */
+// Set by the API on every answer to a token limited to projects (any status).
+const LIMITED_HEADER = 'X-CubePath-Limited';
 export const CLIENT_HEADER = `cubepath-node-sdk/${SDK_VERSION}`;
 
 /** HTTP status each GraphQL error code stands for: what the REST routes answered before. */
@@ -77,6 +79,7 @@ export class HttpClient {
 
   private readonly rateLimitInterval: number;
   private lastRequestTime = 0;
+  private limitedSeen = false;
   private requestQueue: Promise<void> = Promise.resolve();
 
   constructor(options: ClientOptions) {
@@ -88,6 +91,27 @@ export class HttpClient {
     this.retryWaitMax = options.retryWaitMax ?? DEFAULT_RETRY_WAIT_MAX;
     this.timeout = options.timeout ?? DEFAULT_TIMEOUT;
     this.rateLimitInterval = 1000 / (options.rateLimit ?? DEFAULT_RATE_LIMIT);
+  }
+
+  /**
+   * True once an answer carried `X-CubePath-Limited`: the token is limited to projects. The API sends the header
+   * on every answer to such a token (2xx, 4xx and 5xx). It is false before the first answer, and once true it
+   * stays true for the life of the client. With a limited token a 404 also means "outside the projects of the
+   * token", and a call that creates a resource needs an explicit project id (without one the API answers 400
+   * `project.id_required`).
+   */
+  get limited(): boolean {
+    return this.limitedSeen;
+  }
+
+  /** The 404 of a lookup the SDK does by listing `/projects/` (the API has no route for it). */
+  notFound(what: string): CubePathError {
+    const text = `${what} not found`;
+    return new CubePathError(
+      404,
+      text,
+      this.limitedSeen ? `${text} (or it is outside the projects this API token is limited to)` : text,
+    );
   }
 
   private async throttle(): Promise<void> {
@@ -151,6 +175,8 @@ export class HttpClient {
         });
 
         clearTimeout(timeoutId);
+
+        if (response.headers.get(LIMITED_HEADER)) this.limitedSeen = true;
 
         if (response.ok) {
           const text = await response.text();

@@ -1249,6 +1249,26 @@ try {
 }
 ```
 
+### Tokens limited to projects
+
+An API token can be limited to some projects of the organization (a project collaborator's token always is). With such a token:
+
+- `CubePathError.isNotFound(err)` also means "outside the projects of the token": a resource of another project gets the same 404 as one that does not exist. `vps.get`, `baremetal.get` and `projects.get` look the resource up in `GET /projects/` and throw a `CubePathError` with status 404 when it is not there (before, a plain `Error`).
+- A route of the organization (floating IPs, alert channels, creating or deleting projects...) answers 403: use `CubePathError.isForbidden(err)`.
+- A call that creates a resource needs an explicit project id. Without one the API does not pick a "default project": it answers 400 `project.id_required`.
+- `client.limited` is true once any answer carried the `X-CubePath-Limited: projects` header (success or error). It stays true for the life of the client, and it is false before the first answer.
+- `client.account.me()` (token scope `account:read`) returns `project_access`: `mode` (`all` or `selected`), the `projects` the token reaches (`id`, `name`, `role`) and `token_limited`.
+
+```typescript
+try {
+  await client.vps.get(vpsId);
+} catch (err) {
+  if (CubePathError.isNotFound(err) && client.limited) {
+    // not found, or outside the projects of this token: do not treat it as "already deleted"
+  }
+}
+```
+
 ## Related Projects
 
 - [cubepath-go-sdk](https://github.com/CubePathInc/cubepath-go-sdk) - Go SDK

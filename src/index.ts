@@ -1,5 +1,6 @@
 import { ClientOptions } from './types';
 import { HttpClient } from './client';
+import { AccountService } from './services/account';
 import { ProjectsService } from './services/projects';
 import { SSHKeysService } from './services/ssh_keys';
 import { VPSService } from './services/vps';
@@ -23,6 +24,7 @@ import { TranscoderService } from './services/transcoder';
 import { SpotService } from './services/spot';
 
 export class CubePath {
+  public readonly account: AccountService;
   public readonly projects: ProjectsService;
   public readonly sshKeys: SSHKeysService;
   public readonly vps: VPSService;
@@ -45,9 +47,22 @@ export class CubePath {
   public readonly transcoder: TranscoderService;
   public readonly spot: SpotService;
 
+  private readonly http: HttpClient;
+
+  /**
+   * True once an answer carried `X-CubePath-Limited: projects` (the token is limited to projects). It is false
+   * before the first answer and stays true afterwards. With a limited token a not found (404) also means
+   * "outside the projects of the token".
+   */
+  get limited(): boolean {
+    return this.http.limited;
+  }
+
   constructor(options: ClientOptions) {
     const http = new HttpClient(options);
 
+    this.http = http;
+    this.account = new AccountService(http);
     this.projects = new ProjectsService(http);
     this.sshKeys = new SSHKeysService(http);
     this.vps = new VPSService(http);

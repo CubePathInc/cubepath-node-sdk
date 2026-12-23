@@ -3929,3 +3929,33 @@ export type SpotEvent =
   | SpotEventBase<'vps.spot.interrupted', { interruption: SpotInterruptedInterruption }>
   | SpotEventBase<'vps.spot.interruption_cancelled', { interruption: SpotCancelledInterruption }>
   | SpotEventBase<'vps.spot.interruption_risk', { risk: { level: 'elevated'; since: string } }>;
+
+// ── Account ────────────────────────────────────────────────────
+
+export interface ProjectAccessProject {
+  id: number;
+  name: string;
+  /** Level of a project collaborator in this project (viewer, editor, admin); null otherwise. */
+  role: 'viewer' | 'editor' | 'admin' | null;
+}
+
+/** `project_access` of `GET /account/me`: the projects the credential reaches. */
+export interface ProjectAccess {
+  /** `all` (every project of the organization) or `selected` (only `projects`). */
+  mode: 'all' | 'selected';
+  projects: ProjectAccessProject[];
+  /** True when the token itself is limited to projects. */
+  token_limited?: boolean;
+  /** Set for a project collaborator only: whether it may create resources that cost money. */
+  may_spend?: boolean;
+}
+
+/** The part of `GET /account/me` the SDK types. */
+export interface AccountMe {
+  id: number;
+  username: string;
+  email: string;
+  role: string | null;
+  active_organization_id: number | null;
+  project_access?: ProjectAccess;
+}

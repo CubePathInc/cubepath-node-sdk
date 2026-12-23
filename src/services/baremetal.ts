@@ -54,7 +54,7 @@ export class BaremetalService {
       const bm = project.baremetals?.find((b) => baremetalMatches(b, ref));
       if (bm) return bm;
     }
-    throw new Error(`Baremetal ${ref} not found`);
+    throw this.http.notFound(`Baremetal ${ref}`);
   }
 
   async update(baremetalId: BaremetalRef, req: UpdateBaremetalRequest): Promise<void> {

@@ -16,7 +16,7 @@ export class ProjectsService {
     const projects = await this.list();
     const project = projects.find((p) => p.id === projectId);
     if (!project) {
-      throw new Error(`Project ${projectId} not found`);
+      throw this.http.notFound(`Project ${projectId}`);
     }
     return project;
   }
